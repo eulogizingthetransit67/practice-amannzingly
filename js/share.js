@@ -1,6 +1,6 @@
 // The share box for a test: link, QR code, a picture to download, and a full-screen view for the classroom.
 import { h, dialog, copy, linkTo, go, demo } from './lib.js';
-const short = String((window.PRACTICE || {}).short || '').trim();
+let short = '';
 const bare = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 // The QR code always holds the full link, so it works whether or not there is a short link.
@@ -39,7 +39,14 @@ function bigScreen(t, m) {
   d.addEventListener('close', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => 0); d.remove(); });
   document.body.append(d); d.showModal(); d.requestFullscreen?.().catch(() => 0);
 }
-export async function shareBox(t) {
+// Asks for the tutor's short link. One link to the start page works for every test.
+function askShort(save) {
+  const home = demo ? 'https://example.com/' : linkTo({}), inp = h('input', { id: 'short', value: short, placeholder: 'tinyurl.com/your-name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+  dialog(short ? 'Change the short link' : 'Add your short link', h('div', {}, h('ol', { class: 'howto' }, h('li', {}, 'Copy the address of your website. ', h('button', { type: 'button', class: 'link', onclick: e => copy(home, e.currentTarget) }, 'Copy address')), h('li', {}, 'Open ', h('a', { href: 'https://tinyurl.com', target: '_blank', rel: 'noopener' }, 'tinyurl.com'), ' or another link shortener, paste the address, and choose your own ending.'), h('li', {}, 'Paste the short link here.')), h('label', { for: 'short' }, 'Short link'), inp, h('p', { class: 'hint' }, 'You do this once. Students open it and type the test code, so it works for every test.')),
+    [{ text: 'Cancel' }, { text: 'Save', cls: 'main', run: async () => { await save(inp.value); } }]);
+}
+export async function shareBox(t, saved, saveShort) {
+  short = saved || String((window.PRACTICE || {}).short || '').trim();
   const buttons = [{ text: 'Try it as a student', run: () => { go({ t: t.code }); } }, { text: 'Done' }];
   const url = demo ? 'https://example.com/?t=' + t.code : linkTo({ t: t.code });
   const m = await matrix(url).catch(() => null);
@@ -51,5 +58,5 @@ export async function shareBox(t) {
     m && h('div', { class: 'row mid' }, h('button', { type: 'button', class: 'ghost', onclick: save }, 'Save QR picture'), h('button', { type: 'button', class: 'ghost', onclick: () => bigScreen(t, m) }, 'Show on full screen')),
     h('label', { for: 'share-url' }, 'Link'), h('input', { id: 'share-url', readonly: true, value: url, onfocus: e => e.target.select() }),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: e => copy(url, e.currentTarget) }, 'Copy link'), h('a', { class: 'btn ghost', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(msg) }, 'Send by WhatsApp')),
-    h('p', { class: 'hint' }, short ? 'Or tell them to open ' : 'Or tell them to open the website and type ', short && [h('strong', {}, bare(short)), ' and type '], h('strong', {}, t.code), '.')), buttons);
+    h('p', {}, short ? 'Or tell them to open ' : 'Or tell them to open the website and type ', short && [h('strong', {}, bare(short)), ' and type '], h('strong', {}, t.code), '.', saved !== undefined && [' ', h('button', { type: 'button', class: 'link', onclick: e => { e.currentTarget.closest('dialog').close(); askShort(saveShort); } }, short ? 'Change the short link' : 'Add a short link')])), buttons);
 }

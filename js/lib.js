@@ -18,12 +18,18 @@ export function fill(e, ...kids) { e.replaceChildren(); return add(e, ...kids); 
 export const show = (...kids) => { fill($app, ...kids); scrollTo(0, 0); };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Question text: $math$, \$ for a dollar sign, **bold**, *italic*, ______ for a gap.
+// [[pic:id|description]] is a picture. Student pages get their pictures with the questions; the tutor page fetches them when shown.
+const pics = new Map(); let fetchPics = null, queue = new Set(), timer = 0;
+export function addPics(o) { for (const [k, v] of Object.entries(o || {})) if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) { pics.set(k, v); document.querySelectorAll(`img[data-pic="${k}"]`).forEach(i => { i.src = v; }); } }
+export function picSource(fn) { fetchPics = fn; }
+function wantPic(id) { if (!fetchPics || pics.has(id)) return; queue.add(id); clearTimeout(timer); timer = setTimeout(async () => { const ids = [...queue]; queue = new Set(); for (let i = 0; i < ids.length; i += 8) try { addPics(await fetchPics(ids.slice(i, i + 8))); } catch { /* the description stays visible */ } }, 60); }
 export function rich(s, inline) {
-  const math = [];
+  const math = [], pic = [];
+  s = String(s).replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { wantPic(id); pic.push(`<img class="pic" data-pic="${id}" alt="${esc(d || 'picture')}"${pics.has(id) ? ` src="${pics.get(id)}"` : ''}>`); return '\u0003' + (pic.length - 1) + '\u0003'; });
   let t = esc(String(s).replace(/\\\$/g, '\u0001').replace(/\$([^$]+)\$/g, (m, x) => { math.push(x); return '\u0002' + (math.length - 1) + '\u0002'; }));
   t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_{4,}/g, '<span class="gap" role="img" aria-label="blank"></span>');
   t = inline ? t : t.split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
-  return t.replace(/\u0002(\d+)\u0002/g, (m, i) => { try { return katex.renderToString(math[i], { throwOnError: false, strict: false }); } catch { return esc(math[i]); } }).replace(/\u0001/g, '$');
+  return t.replace(/\u0002(\d+)\u0002/g, (m, i) => { try { return katex.renderToString(math[i], { throwOnError: false, strict: false }); } catch { return esc(math[i]); } }).replace(/\u0001/g, '$').replace(/\u0003(\d+)\u0003/g, (m, i) => pic[i] || '');
 }
 export const R = (s, cls, tag = 'div') => h(tag, { class: 'rich ' + (cls || ''), html: rich(s, tag === 'span') });
 

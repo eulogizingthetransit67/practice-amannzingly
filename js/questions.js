@@ -1,5 +1,5 @@
 // The tutor's own questions: the list, the form to add or change one, and the live preview.
-import { h, add, fill, R, rich, table, chart, dialog } from './lib.js';
+import { h, add, fill, R, rich, table, chart, dialog, addPics } from './lib.js';
 
 export const numText = n => String(Math.abs(n) >= 1 ? Math.round(n * 1000) / 1000 : Number(n.toPrecision(4)));
 // One question with its answer and explanation, as the tutor sees it.
@@ -29,9 +29,12 @@ export const openList = () => { showForm = false; };
 
 export function questionsTab(main, c) {
   ctx = c;
-  if (!ctx.own()) return add(main, h('h1', {}, 'My questions'), h('div', { class: 'suggest steps' }, h('div', {}, h('p', {}, h('strong', {}, 'One step left: update the code in your Google Sheet.')), h('ol', {}, ['Open your Google Sheet, then Extensions > Apps Script.', 'Replace all of the code with the new PracticeAmannzingly.gs, and save.', 'Choose Deploy > Manage deployments and press the pencil.', 'Under Version choose "New version", then press Deploy.', 'Come back here and refresh this page.'].map(t => h('li', {}, t))), h('p', {}, 'Your tests, students and results stay as they are.'))));
+  if (!ctx.own()) return add(main, h('h1', {}, 'My questions'), updateSteps('One step left: update the code in your Google Sheet.'));
+  if (!ctx.pictures() && !showForm) add(main, updateSteps('To use pictures and your short link, update the code in your Google Sheet.'));
   showForm ? form(main) : list(main);
 }
+
+const updateSteps = lead => h('div', { class: 'suggest steps' }, h('div', {}, h('p', {}, h('strong', {}, lead)), h('ol', {}, ['Open your Google Sheet, then Extensions > Apps Script.', 'Replace all of the code with the new PracticeAmannzingly.gs, and save.', 'Choose Deploy > Manage deployments and press the pencil.', 'Under Version choose "New version", then press Deploy.', 'Come back here and refresh this page.'].map(t => h('li', {}, t))), h('p', {}, 'Your tests, students and results stay as they are.')));
 
 /* ---------- List ---------- */
 function list(main) {
@@ -48,6 +51,29 @@ async function status(id, st, msg) { const r = await ctx.call('setQuestionStatus
 const remove = (id, q) => dialog('Remove this question?', h('p', {}, 'It leaves the pool, so new tests cannot use it. Tests and results that already have it stay the same.', q.from && ' The original built-in question comes back.'), [{ text: 'Keep it' }, { text: 'Remove', cls: 'danger', run: () => status(id, 'removed', 'Removed from the pool.') }]);
 
 /* ---------- Writing help ---------- */
+// Shrinks a picture to fit in the Sheet and to load quickly on a phone.
+async function shrink(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try { img.src = url; await img.decode(); } catch { throw new Error('This file cannot be opened as a picture. Save it as JPG or PNG and try again.'); } finally { setTimeout(() => URL.revokeObjectURL(url), 5000); }
+  const w = img.naturalWidth || 800, ht = img.naturalHeight || 600, c = document.createElement('canvas'), g = c.getContext('2d');
+  for (const max of [1100, 900, 700, 520]) {
+    const k = Math.min(1, max / Math.max(w, ht)); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(ht * k));
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    for (const [type, q] of [['image/png'], ['image/webp', .85], ['image/jpeg', .85], ['image/webp', .65], ['image/jpeg', .65]]) { const d = c.toDataURL(type, q); if (d.startsWith('data:' + type) && d.length <= 120000) return d; }
+  }
+  throw new Error('This picture is too detailed to store. Crop it to the part students need.');
+}
+async function picture(file) {
+  const e = field; if (!file || !e?.isConnected) return;
+  if (!ctx.pictures()) return ctx.toast('Pictures need the newest code in your Google Sheet. The steps are on the Questions page.');
+  ctx.toast('Adding the picture…');
+  try {
+    const data = await shrink(file), { id } = await ctx.call('savePicture', { data }); addPics({ [id]: data });
+    const at = Math.min(e.selectionEnd, e.value.length), solo = e.rows > 1, before = solo && at > 0 && e.value[at - 1] !== '\n' ? '\n\n' : '', after = solo && e.value[at] && e.value[at] !== '\n' ? '\n\n' : '';
+    if (!e.isConnected) return ctx.toast('The form changed while the picture was loading. Please add it again.');
+    e.setRangeText(`${before}[[pic:${id}|picture]]${after}`, at, at, 'end'); e.dispatchEvent(new Event('input', { bubbles: true })); ctx.toast('Picture added. You can see it in the preview.');
+  } catch (x) { ctx.toast(x.message); }
+}
 let field = null;                                                   // the text box the formula buttons write to
 const inMath = (v, at) => (v.slice(0, at).replace(/\\\$/g, '  ').match(/\$/g) || []).length % 2 === 1;
 function put(kind) {
@@ -67,10 +93,11 @@ function put(kind) {
   e.dispatchEvent(new Event('input', { bubbles: true }));
 }
 const TOOLS = [['chem', 'H₂O', 'Chemical formula or equation'], ['sup', 'x²', 'Power'], ['sub', 'x₁', 'Subscript'], ['frac', 'a/b', 'Fraction'], ['root', '√', 'Square root'], ['times', '×', 'Times'], ['arrow', '→', 'Arrow'], ['eq', '⇌', 'Equilibrium arrow'], ['delta', 'Δ', 'Delta'], ['deg', '°', 'Degree'], ['dollar', '$', 'Dollar sign'], ['bold', 'B', 'Bold']];
-const toolbar = () => h('div', { class: 'tools', role: 'toolbar', 'aria-label': 'Formulas and symbols' }, TOOLS.map(([k, t, n]) => h('button', { type: 'button', title: n, 'aria-label': n, onmousedown: e => e.preventDefault(), onclick: () => put(k) }, t)));
+const toolbar = () => h('div', { class: 'tools', role: 'toolbar', 'aria-label': 'Formulas and symbols' }, TOOLS.map(([k, t, n]) => h('button', { type: 'button', title: n, 'aria-label': n, onmousedown: e => e.preventDefault(), onclick: () => put(k) }, t)), pickPicture());
+const pickPicture = () => { const f = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { picture(f.files[0]); f.value = ''; } }); return [f, h('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: () => f.click() }, 'Picture')]; };
 // Finds a formula that cannot be shown, before it reaches a student.
 function badMath(s) {
-  const parts = String(s || '').replace(/\\\$/g, '').split('$');
+  const parts = String(s || '').replace(/\[\[pic:[^\]]*\]\]/g, '').replace(/\\\$/g, '').split('$');
   if (parts.length % 2 === 0) return 'There is a single $ sign. $ starts and ends a formula. For money, use the $ button.';
   for (let i = 1; i < parts.length; i += 2) try { katex.renderToString(parts[i], { throwOnError: true, strict: false }); } catch { return `This formula cannot be shown: ${parts[i]}`; }
   return '';
@@ -129,14 +156,16 @@ function form(main) {
     } catch (x) { say(x.code === 'network' ? 'No connection. Your question is still here. Check your internet and try again.' : x.message); b.textContent = label; all.forEach(y => { y.disabled = false; }); }
   };
 
-  const left = h('section', { class: 'qform' },
+  const files = e => [...((e.clipboardData || e.dataTransfer)?.files || [])].filter(f => f.type.startsWith('image/'));
+  const drop = e => { const f = files(e)[0]; if (!f || e.clipboardData?.getData('text/plain')) return; e.preventDefault(); if (e.target.matches?.('textarea')) field = e.target; picture(f); };
+  const left = h('section', { class: 'qform', onpaste: drop, ondrop: drop, ondragover: e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); } },
     h('div', { class: 'grid2' }, h('div', {}, h('label', { for: 'q-sub' }, 'Subject'), sel('q-sub', F.subject, ctx.bank().subjects.map(s => [s.id, s.name]), e => { const was = F.subject; F.subject = e.target.value; F.lesson = F.skill = ''; F.passage = { id: '', title: '', text: '' }; if (F.type === 'essay') F.type = 'mcq'; if (F.options.every(o => !o.text)) F.options = emptyOptions(F.subject); if (F.subject === 'ier' && was !== 'ier') F.more = true; redraw(); })), h('div', {}, h('label', { for: 'q-lesson' }, 'Lesson'), lessonSel)),
     isNew && h('div', { class: 'grid2' }, h('div', {}, h('label', { for: 'q-newl' }, 'Name of the new lesson'), line('q-newl', 'newLesson', { maxlength: 100 })), h('div', {}, h('label', { for: 'q-topic' }, 'Put it under'), sel('q-topic', F.topic, [['', S.lang === 'id' ? 'Materi tambahan' : 'My own lessons'], ...S.topics.filter(t => t.id !== 'own').map(t => [t.id, t.name])], set('topic')))),
     (L || isNew) && h('div', {}, !isNew && Object.keys(L.skills).length > 0 && [h('label', { for: 'q-skill' }, 'Skill it tests'), sel('q-skill', F.skill, [...(F.skill ? [] : [['', 'Choose a skill']]), ...Object.entries(L.skills).map(([k, v]) => [k, v[0]]), ['new', 'New skill…']], set('skill', true))],
       skillNew && h('div', { class: 'grid2' }, h('div', {}, h('label', { for: 'q-news' }, 'Name of the skill'), line('q-news', 'newSkill', { maxlength: 120, placeholder: S.lang === 'id' ? 'menghitung pH larutan' : 'using the past perfect' })), h('div', {}, h('label', { for: 'q-tip' }, 'Study tip for students who miss it'), line('q-tip', 'tip', { maxlength: 500 }))),
       h('p', { class: 'hint' }, 'The personal feedback groups a student\'s answers by skill.')),
     h('fieldset', { class: 'kinds' }, h('legend', { class: 'label' }, 'Type of answer'), h('div', { class: 'chips' }, kinds.map(([k, n]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(F.type === k), onclick: () => { F.type = k; redraw(); } }, n)))),
-    toolbar(), h('label', { for: 'q-text' }, 'Question'), box('q-text', 'text', { rows: 5 }), h('p', { class: 'hint' }, 'Click in a box, then use the buttons above for formulas. For a chemical equation, press H₂O and type it plainly, such as N2 + 3H2 <=> 2NH3.'),
+    toolbar(), h('label', { for: 'q-text' }, 'Question'), box('q-text', 'text', { rows: 5 }), h('p', { class: 'hint' }, 'Click in a box, then use the buttons above for formulas. For a chemical equation, press H₂O and type it plainly, such as N2 + 3H2 <=> 2NH3. To add a picture, press Picture or paste a screenshot (Ctrl+V). In [[pic:…|picture]] you can replace the last word with a short description.'),
     F.figure && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: F.keepFigure, onchange: set('keepFigure') }), 'Keep the table or chart'),
     answers[F.type](),
     F.type !== 'essay' && [h('label', { for: 'q-exp' }, 'Explanation (students see it after sending)'), box('q-exp', 'explanation')],

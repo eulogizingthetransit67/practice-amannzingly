@@ -1,4 +1,4 @@
-import { h, add, fill, show, R, rich, table, chart, api, store, go, linkTo, dialog, wordmark, prism, RAINBOW, copy, demo, tutor } from './lib.js';
+import { h, addPics, add, fill, show, R, rich, table, chart, api, store, go, linkTo, dialog, wordmark, prism, RAINBOW, copy, demo, tutor } from './lib.js';
 
 const S = {
   en: { q: 'questions', q1: 'question', min: 'minutes', notime: 'No time limit', name: 'Your name', nameHint: `So ${tutor} knows whose work this is. Use the same name every time.`, cls: 'Your class', pick: 'Choose your class', start: 'Start', resume: 'Continue where you stopped', closed: 'This test is closed', closedText: 'Ask your tutor if you still need to take it.', needName: 'Type your name first.', needCls: 'Choose your class first.',
@@ -22,6 +22,7 @@ export async function openTest(code) {
   clearInterval(ticking);
   show(h('p', { class: 'loading' }, 'Opening your test…'));
   let t; try { t = (await api('test', { code }, 3)).test; } catch (e) { return errorPage(e.message, () => openTest(code)); }
+  addPics(t.pictures);
   const L = S[t.lang], key = 'draft:' + t.code; document.documentElement.lang = t.lang; document.title = t.title;
   const facts = [`${t.count} ${t.count === 1 ? L.q1 : L.q}`, t.options.minutes ? `${t.options.minutes} ${L.min}` : L.notime].join(' · ');
   const draft = store.get(key);
@@ -91,7 +92,7 @@ async function send(t, L, d) {
 export async function openResult(id) {
   show(h('p', { class: 'loading' }, 'Opening your result…'));
   let r; try { r = (await api('result', { id }, 3)).result; } catch (e) { return errorPage(e.message, () => openResult(id)); }
-  document.documentElement.lang = r.lang; document.title = r.title;
+  addPics(r.pictures); document.documentElement.lang = r.lang; document.title = r.title;
   const L = S[r.lang], f = r.feedback, link = linkTo({ r: r.id });
   const num = r.total ? h('div', { class: 'score' }, h('b', {}, `${r.percent}%`), h('span', {}, `${r.right} ${L.of} ${r.total} ${L.correctOf}`)) : r.band !== '' ? h('div', { class: 'score' }, h('b', {}, `Band ${r.band}`)) : null;
   const nb = r.total && r.band !== '' ? h('p', {}, `Writing: Band ${r.band}`) : null;
