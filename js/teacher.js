@@ -1,8 +1,9 @@
 import { h, add, fill, show, R, rich, api, store, go, linkTo, dialog, wordmark, copy, demo, table, chart, meter } from './lib.js';
 import { shareBox } from './share.js';
+import { questionsTab, editQuestion, openList, questionBody, numText } from './questions.js';
 import { report, items, passage } from './student.js';
 
-let key = '', bank = null, data = null, tab = 'new', view = {};
+let key = '', bank = null, own = false, data = null, tab = 'new', view = {};
 const call = (a, o) => api(a, { key, ...o }, a === 'load' || a === 'bank' ? 3 : 1);
 const lessonOf = {}, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const student = id => data.students.find(s => s.id === id), avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
@@ -12,10 +13,18 @@ export async function openTeacher() {
   key = demo ? window.DEMO_KEY : key || store.get('key', '');
   if (!key) return login();
   if (!bank) show(h('p', { class: 'loading' }, 'Opening your page…'));
-  try { if (!bank) { bank = (await call('bank')).bank; bank.subjects.forEach(s => s.topics.forEach(t => t.lessons.forEach(l => { lessonOf[l.id] = { ...l, topic: t.name, subject: s.name, sid: s.id }; }))); } await refresh(); }
+  try { if (!bank) { const r = await call('bank'); own = !!r.own; setBank(r.bank); } await refresh(); }
   catch (e) { if (e.code === 'auth') { store.set('key'); key = ''; return login('That passcode is not right.'); } return login(e.message); }
   draw();
 }
+function setBank(b, was, now) {
+  bank = b; Object.keys(lessonOf).forEach(k => delete lessonOf[k]);
+  bank.subjects.forEach(s => s.topics.forEach(t => t.lessons.forEach(l => { lessonOf[l.id] = { ...l, topic: t.name, subject: s.name, sid: s.id }; })));
+  if (!B) return;                                                   // a half-made test follows the change
+  if (was && B.picked.delete(was) && lessonOf[bank.q[now].l] && B.lessons.has(bank.q[now].l)) B.picked.add(now);
+  const live = new Set(Object.values(lessonOf).flatMap(l => l.q)); B.picked.forEach(i => { if (!live.has(i)) B.picked.delete(i); }); B.lessons.forEach(l => { if (!lessonOf[l]?.q.length) B.lessons.delete(l); });
+}
+const qctx = { bank: () => bank, own: () => own, setBank, call: (a, o) => call(a, o), draw: () => draw(), toast: m => toast(m) };
 const refresh = async () => { data = await call('load'); };
 function login(msg) {
   const pass = h('input', { id: 'pass', type: 'password', autocomplete: 'current-password' }), keep = h('input', { type: 'checkbox', id: 'keep', checked: true });
@@ -23,10 +32,10 @@ function login(msg) {
 }
 function draw() {
   const toMark = data.attempts.filter(a => a.status === 'active' && a.toMark).length;
-  const T = [['new', 'New test'], ['tests', 'Tests'], ['students', 'Students' + (toMark ? ` (${toMark} to mark)` : '')]];
+  const T = [['new', 'New test'], ['tests', 'Tests'], ['questions', 'Questions'], ['students', 'Students' + (toMark ? ` (${toMark} to mark)` : '')]];
   const main = h('main', { class: 'wide teach' });
-  show(h('header', { class: 'top' }, h('div', { class: 'in' }, wordmark(), h('nav', { 'aria-label': 'Tutor page' }, T.map(([k, n]) => h('button', { type: 'button', 'aria-current': tab === k ? 'page' : null, onclick: () => { tab = k; view = {}; draw(); } }, n))), h('div', { class: 'row' }, data.sheetUrl && h('a', { href: data.sheetUrl, target: '_blank', rel: 'noopener' }, 'Google Sheet'), !demo && h('button', { class: 'link', onclick: () => { store.set('key'); key = ''; bank = null; login(); } }, 'Sign out')))), main);
-  ({ new: builder, tests: testsTab, students: studentsTab })[tab](main);
+  show(h('header', { class: 'top' }, h('div', { class: 'in' }, wordmark(), h('nav', { 'aria-label': 'Tutor page' }, T.map(([k, n]) => h('button', { type: 'button', 'aria-current': tab === k ? 'page' : null, onclick: () => { if (tab === k) openList(); tab = k; view = {}; draw(); } }, n))), h('div', { class: 'row' }, data.sheetUrl && h('a', { href: data.sheetUrl, target: '_blank', rel: 'noopener' }, 'Google Sheet'), !demo && h('button', { class: 'link', onclick: () => { store.set('key'); key = ''; bank = null; login(); } }, 'Sign out')))), main);
+  ({ new: builder, tests: testsTab, questions: m => questionsTab(m, qctx), students: studentsTab })[tab](main);
 }
 const act = async (fn, msg) => { const y = scrollY; await fn(); await refresh(); draw(); scrollTo(0, y); if (msg) toast(msg); };
 const toast = m => { document.querySelector('.toast')?.remove(); const t = h('div', { class: 'toast', role: 'status' }, m); document.body.append(t); setTimeout(() => t.remove(), 3500); };
@@ -55,7 +64,7 @@ function builder(main) {
   const defTitle = () => { const L = [...B.lessons].map(l => lessonOf[l]); return L.length === 1 ? L[0].name : [...new Set(L.map(l => l.topic))].slice(0, 2).join(', '); };
   const drawPool = () => { const s = bank.subjects.find(x => x.id === B.sid);
     fill(left, h('h2', {}, 'Choose the lessons'), h('div', { class: 'subjects' }, bank.subjects.map(x => { const n = x.topics.flatMap(t => t.lessons).filter(l => B.lessons.has(l.id)).length; return h('button', { type: 'button', 'aria-pressed': String(x.id === B.sid), onclick: () => { B.sid = x.id; drawPool(); } }, x.name, n > 0 && h('b', {}, String(n))); })), h('p', { class: 'hint' }, s.note),
-      s.topics.map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => all ? B.lessons.delete(i) : B.lessons.add(i)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => h('label', { class: 'check lesson' }, h('input', { type: 'checkbox', checked: B.lessons.has(l.id), onchange: e => { e.target.checked ? B.lessons.add(l.id) : B.lessons.delete(l.id); changed(); } }), h('span', {}, l.name), h('small', {}, plural(l.q.length, 'question'))))); })); };
+      s.topics.map(t => ({ ...t, lessons: t.lessons.filter(l => l.q.length) })).filter(t => t.lessons.length).map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => all ? B.lessons.delete(i) : B.lessons.add(i)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => h('label', { class: 'check lesson' }, h('input', { type: 'checkbox', checked: B.lessons.has(l.id), onchange: e => { e.target.checked ? B.lessons.add(l.id) : B.lessons.delete(l.id); changed(); } }), h('span', {}, l.name), h('small', {}, plural(l.q.length, 'question'))))); })); };
   const changed = () => { const n = [...B.lessons].reduce((x, l) => x + lessonOf[l].q.length, 0); autopick(Math.min(10, n)); if (B.auto) B.title = defTitle(); drawPool(); drawPlan(); drawList(); };
   const pool = () => Object.keys(lessonOf).filter(l => B.lessons.has(l)).flatMap(l => lessonOf[l].q);
   const count = h('b', { class: 'big' });
@@ -70,7 +79,7 @@ function builder(main) {
         try { const order = Object.keys(bank.q); const { code } = await call('createTest', { title: B.title, questions: [...B.picked].sort((x, y) => order.indexOf(x) - order.indexOf(y)), groups: [...B.groups], options: { minutes: B.minutes, closes: B.closes ? new Date(B.closes).toISOString() : '', shuffle: B.shuffle, review: B.review } }); B = null; await refresh(); tab = 'tests'; draw(); shareBox(data.tests.find(t => t.code === code)); } catch (x) { err.textContent = x.message; b.disabled = false; } } }, 'Create the link')); };
   const drawList = () => { const ids = pool(); count.textContent = String(B.picked.size); if (!ids.length) return fill(list, h('p', { class: 'empty' }, 'Tick a lesson and its questions appear here, with answers, so you can check them and choose the ones you want.'));
     fill(list, h('h2', {}, 'Questions in the pool'), h('p', { class: 'hint' }, 'Ticked questions go into the test. You see the answers here; students do not.'), [...B.lessons].map(l => h('div', {}, h('h3', {}, lessonOf[l].name), lessonOf[l].q.map(i => preview(i))))); };
-  const preview = i => { const q = bank.q[i]; return h('details', { class: 'prev' }, h('summary', {}, h('input', { type: 'checkbox', 'aria-label': 'Use this question', checked: B.picked.has(i), onclick: e => e.stopPropagation(), onchange: e => { e.target.checked ? B.picked.add(i) : B.picked.delete(i); drawPlan(); } }), h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('small', {}, ['', 'Easier', 'Medium', 'Harder'][q.d || 1])), h('div', {}, q.p && h('details', {}, h('summary', {}, 'Passage: ' + bank.passages[q.p].title), R(bank.passages[q.p].text)), R(q.q), q.tb && table(q.tb), q.ch && chart(q.ch), q.t === 'mcq' && h('ul', { class: 'key' }, q.o.map((o, k) => h('li', { class: k === q.a ? 'right' : '' }, h('span', { class: 'rich', html: rich(o, true) }), k === q.a && h('small', {}, 'Correct answer')))), q.t === 'short' && h('p', {}, 'Answer: ', h('strong', {}, q.n !== undefined ? String(+q.n.toFixed(3)) : q.a.join(' / '))), q.x && R(q.x, 'exp'))); };
+  const preview = i => { const q = bank.q[i]; return h('details', { class: 'prev' }, h('summary', {}, h('input', { type: 'checkbox', 'aria-label': 'Use this question', checked: B.picked.has(i), onclick: e => e.stopPropagation(), onchange: e => { e.target.checked ? B.picked.add(i) : B.picked.delete(i); drawPlan(); } }), h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('small', {}, ['', 'Easier', 'Medium', 'Harder'][q.d || 1])), h('div', {}, questionBody(q, bank.passages), own && h('button', { type: 'button', class: 'link', onclick: () => { editQuestion(qctx, i); tab = 'questions'; draw(); } }, 'Edit'))); };
   add(main, h('div', { class: 'build' }, left, right), list); drawPool(); drawPlan(); drawList();
 }
 /* ---------- Tests ---------- */
@@ -88,7 +97,7 @@ function testPage(main, t) {
   if (!at.length) return add(main, h('p', { class: 'empty' }, 'Nobody has sent this test yet.'));
   add(main, h('h2', {}, 'Results'), attemptTable(at, true), h('h2', {}, 'Which questions were hardest'), stats);
   call('stats', { code: t.code }).then(({ items: its }) => { const ok = its.filter(i => i.n && bank.q[i.id]?.t !== 'essay').sort((a, b) => a.right / a.n - b.right / b.n);
-    fill(stats, ...(ok.length ? ok.map(i => { const q = bank.q[i.id], p = Math.round(i.right / i.n * 100), top = Object.entries(i.picks).sort((a, b) => b[1] - a[1])[0]; return h('details', { class: 'prev stat-row' }, h('summary', {}, h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('span', { class: 'bar-cell' }, meter(p, `${p}% correct`), h('b', {}, `${i.right} of ${i.n}`))), h('div', {}, R(q.q), q.tb && table(q.tb), top && h('p', {}, h('strong', {}, `Most common wrong answer (${plural(top[1], 'student')}): `), h('span', { class: 'rich', html: rich(q.t === 'mcq' ? q.o[top[0]] : top[0].replace(/\$/g, '\\$'), true) })), i.blank > 0 && h('p', {}, `Left blank: ${i.blank}`), h('p', {}, h('strong', {}, 'Correct answer: '), h('span', { class: 'rich', html: rich(q.t === 'mcq' ? q.o[q.a] : q.n !== undefined ? String(+q.n.toFixed(3)) : q.a[0], true) })), R(q.x, 'exp'))); }) : [h('p', { class: 'hint' }, 'This test has only writing tasks.')])); }).catch(e => fill(stats, h('p', { class: 'err' }, e.message)));
+    fill(stats, ...(ok.length ? ok.map(i => { const q = bank.q[i.id], p = Math.round(i.right / i.n * 100), top = Object.entries(i.picks).sort((a, b) => b[1] - a[1])[0]; return h('details', { class: 'prev stat-row' }, h('summary', {}, h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('span', { class: 'bar-cell' }, meter(p, `${p}% correct`), h('b', {}, `${i.right} of ${i.n}`))), h('div', {}, R(q.q), q.tb && table(q.tb), top && h('p', {}, h('strong', {}, `Most common wrong answer (${plural(top[1], 'student')}): `), h('span', { class: 'rich', html: rich(q.t === 'mcq' ? q.o[top[0]] : top[0].replace(/\$/g, '\\$'), true) })), i.blank > 0 && h('p', {}, `Left blank: ${i.blank}`), h('p', {}, h('strong', {}, 'Correct answer: '), h('span', { class: 'rich', html: rich(q.t === 'mcq' ? q.o[q.a] : q.n !== undefined ? numText(q.n) : q.a[0], true) })), R(q.x, 'exp'))); }) : [h('p', { class: 'hint' }, 'This test has only writing tasks.')])); }).catch(e => fill(stats, h('p', { class: 'err' }, e.message)));
 }
 function editTest(t) {
   const set = new Set(t.groups), title = h('input', { id: 'etitle', value: t.title, maxlength: 120 }), gp = groupPicker(set), min = h('input', { id: 'emin', type: 'number', min: 0, max: 300, value: t.options.minutes || '', placeholder: 'No limit' }), rev = h('input', { type: 'checkbox', checked: t.options.review !== false });
