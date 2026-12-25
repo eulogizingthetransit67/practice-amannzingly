@@ -34,7 +34,7 @@ export function questionsTab(main, c) {
   showForm ? form(main) : list(main);
 }
 
-const updateSteps = lead => h('div', { class: 'suggest steps' }, h('div', {}, h('p', {}, h('strong', {}, lead)), h('ol', {}, ['Open your Google Sheet, then Extensions > Apps Script.', 'Replace all of the code with the new PracticeAmannzingly.gs, and save.', 'Choose Deploy > Manage deployments and press the pencil.', 'Under Version choose "New version", then press Deploy.', 'Come back here and refresh this page.'].map(t => h('li', {}, t))), h('p', {}, 'Your tests, students and results stay as they are.')));
+export const updateSteps = lead => h('div', { class: 'suggest steps' }, h('div', {}, h('p', {}, h('strong', {}, lead)), h('ol', {}, ['Open your Google Sheet, then Extensions > Apps Script.', 'Replace all of the code with the new PracticeAmannzingly.gs, and save.', 'Choose Deploy > Manage deployments and press the pencil.', 'Under Version choose "New version", then press Deploy.', 'Come back here and refresh this page.'].map(t => h('li', {}, t))), h('p', {}, 'Your tests, students and results stay as they are.')));
 
 /* ---------- List ---------- */
 function list(main) {

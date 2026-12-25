@@ -86,3 +86,4 @@ a.btn.ghost{color:var(--act)}
 @media print{.bar,.foot,.top nav{display:none}}
 .demo{position:fixed;right:14px;bottom:14px;z-index:6;box-shadow:0 6px 20px rgb(0 0 0/.3)}
 .rich,.rich .katex{position:relative}
+.classes ul{list-style:none;margin:0;padding:0}.classes li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px;padding:10px 0;border-bottom:1px solid var(--line)}.classes li>div:first-child{min-width:0;overflow-wrap:anywhere}.classes small{display:block;color:var(--muted)}.classes h3{margin:22px 0 0}dialog:has(.classes){max-height:calc(100dvh - 40px);overflow:auto}
