@@ -85,10 +85,9 @@ export function dialog(title, body, buttons) {
 }
 
 /* ---------- Brand ---------- */
-export const RAINBOW = ['#FF6B6B', '#FFA94D', '#FFD43B', '#69DB7C', '#4DABF7', '#B197FC'];
 export const wordmark = (tag = 'span') => h(tag, { class: 'wordmark' }, 'Practice Aman(n)zing.ly');
-export function prism() {
-  const rays = RAINBOW.map((c, i) => `<polygon points="318,${128 + i * 2} 3000,${-296 + i * 157} 3000,${-139 + i * 157} 318,${130 + i * 2}" fill="${c}"/>`).join('');
-  return h('div', { class: 'prism', 'aria-hidden': 'true', html: `<svg viewBox="0 0 900 280"><defs><linearGradient id="ray"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><linearGradient id="glass" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient></defs><path d="M-10 162 262 134" stroke="url(#ray)" stroke-width="6"/>${rays}<polygon points="290,38 206,196 374,196" fill="url(#glass)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><polygon points="290,38 206,196 250,196" fill="#fff" opacity=".16"/></svg>` });
-}
+// The BnA logo files, never redrawn or recoloured. The reversed version is for Biru Aman and dark backgrounds.
+export const logo = (kind = 'logo', onBlue) => h('picture', { class: 'brand-' + kind }, !onBlue && h('source', { srcset: `brand/${kind}-reversed.png`, media: '(prefers-color-scheme: dark)' }), h('img', { src: `brand/${kind}${onBlue ? '-reversed' : ''}.png`, alt: 'Belajar ngan Aman', width: kind === 'logo' ? 900 : 340, height: kind === 'logo' ? 168 : 192 }));
+// The rainbow bands from the brand's social posts.
+export const bands = () => h('div', { class: 'bands-art', 'aria-hidden': 'true', html: `<svg viewBox="0 0 760 300" preserveAspectRatio="none">${['#FF6B6B', '#FFB84D', '#FFE066', '#6BCB77', '#85B3DB', '#B28DFF'].map((c, i) => `<polygon points="0,${153 + 24 * i} 760,${36 * i} 760,${36 * i + 24} 0,${177 + 24 * i}" fill="${c}"/>`).join('')}</svg>` });
 export const meter = (pct, label) => h('div', { class: 'meter', role: 'img', 'aria-label': label || pct + '%' }, h('i', { style: `width:${Math.max(0, Math.min(100, pct))}%` }));
