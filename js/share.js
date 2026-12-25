@@ -1,7 +1,19 @@
 // The share box for a test: link, QR code, a picture to download, and a full-screen view for the classroom.
-import { h, dialog, copy, linkTo, go, demo } from './lib.js';
-let short = '';
+import { h, dialog, copy, linkTo, go, demo, store } from './lib.js';
+let short = '', direct = '';                                       // short: one link for the whole website. direct: a short link to this test.
 const bare = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+// Makes a short link with is.gd (free, no account). It only receives the address, which holds no names or answers.
+export async function shorten(url, name) {
+  name = name.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^is\.gd\//, '').replace(/[\s-]+/g, '_');
+  if (!/^[a-z0-9_]{5,30}$/.test(name)) throw new Error('Use 5 to 30 letters, numbers or _ for the name.');
+  const ask = async (page, o) => { try { const r = await fetch(`https://is.gd/${page}.php?` + new URLSearchParams({ format: 'json', ...o }), { signal: AbortSignal.timeout(15000), referrerPolicy: 'no-referrer' }); return await r.json(); } catch { throw new Error('The link shortener is not answering. Try again in a minute. The full link still works.'); } };
+  const r = await ask('create', { url, shorturl: name });
+  if (r.shorturl) return 'is.gd/' + name;
+  if (r.errorcode === 2) { if ((await ask('forward', { shorturl: name }).catch(() => ({}))).url === url) return 'is.gd/' + name; throw new Error('That name is already taken. Try another one.'); }   // made earlier for this same page: use it again
+  throw new Error(r.errorcode === 3 ? 'Too many short links at once. Wait a few minutes and try again.' : 'The link shortener could not make this link. The full link still works.');
+}
+const caption = t => direct ? ['Scan, or open', direct] : short ? [`Scan, or open ${bare(short)} and type`, t.code] : ['Scan to open the test. Test code:', t.code];
 
 // The QR code always holds the full link, so it works whether or not there is a short link.
 async function matrix(text) {
@@ -30,33 +42,41 @@ async function poster(t, m) {
   g.beginPath(); g.roundRect(mid - 380, 310, 760, 760, 40); g.fill();
   g.fillStyle = '#14264A'; const size = 760 * m.n / (m.n + 8); paint(g, m, mid - size / 2, 690 - size / 2, size);
   g.fillStyle = '#fff'; g.font = '400 38px "PT Sans", sans-serif';
-  g.fillText(short ? `Scan, or open ${bare(short)} and type` : 'Scan to open the test. Test code:', mid, 1155);
-  g.font = '600 96px Fredoka, sans-serif'; g.fillText(t.code, mid, 1268);
+  const [small, big] = caption(t); g.fillText(small, mid, 1155);
+  let px = 96; do g.font = `600 ${px}px Fredoka, sans-serif`; while (g.measureText(big).width > 980 && (px -= 4) > 30); g.fillText(big, mid, 1262);
   return c;
 }
 function bigScreen(t, m) {
-  const d = h('dialog', { class: 'big-qr', 'aria-label': t.title }, h('div', { class: 'in' }, h('h2', {}, t.title), qrCanvas(m, 1200), h('p', {}, short ? ['Scan, or open ', h('strong', {}, bare(short)), ' and type'] : 'Scan to open the test. Test code:'), h('p', { class: 'code' }, t.code), h('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Close')));
+  const d = h('dialog', { class: 'big-qr', 'aria-label': t.title }, h('div', { class: 'in' }, h('h2', {}, t.title), qrCanvas(m, 1200), h('p', {}, caption(t)[0]), h('p', { class: 'code' + (direct ? ' long' : '') }, caption(t)[1]), h('button', { type: 'button', class: 'ghost', onclick: () => d.close() }, 'Close')));
   d.addEventListener('close', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => 0); d.remove(); });
   document.body.append(d); d.showModal(); d.requestFullscreen?.().catch(() => 0);
+}
+// "is.gd/ [name] [Make short link]"
+function maker(url, name, done) {
+  const inp = h('input', { id: 'short-name', value: name, maxlength: 60, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } } }), err = h('p', { class: 'err', role: 'alert' });
+  const btn = h('button', { type: 'button', class: 'ghost', onclick: async () => { btn.disabled = true; btn.textContent = 'Making it…'; err.textContent = ''; try { await done(await shorten(url, inp.value), btn.closest('dialog')); } catch (e) { err.textContent = e.message; } btn.disabled = false; btn.textContent = 'Make short link'; } }, 'Make short link');
+  return h('div', {}, h('label', { for: 'short-name' }, 'Short link (you can change the name)'), h('div', { class: 'maker' }, h('span', {}, 'is.gd/'), inp, btn), err);
 }
 // Asks for the tutor's short link. One link to the start page works for every test.
 function askShort(save) {
   const home = demo ? 'https://example.com/' : linkTo({}), inp = h('input', { id: 'short', value: short, placeholder: 'tinyurl.com/your-name', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  dialog(short ? 'Change the short link' : 'Add your short link', h('div', {}, h('ol', { class: 'howto' }, h('li', {}, 'Copy the address of your website. ', h('button', { type: 'button', class: 'link', onclick: e => copy(home, e.currentTarget) }, 'Copy address')), h('li', {}, 'Open ', h('a', { href: 'https://tinyurl.com', target: '_blank', rel: 'noopener' }, 'tinyurl.com'), ' or another link shortener, paste the address, and choose your own ending.'), h('li', {}, 'Paste the short link here.')), h('label', { for: 'short' }, 'Short link'), inp, h('p', { class: 'hint' }, 'You do this once. Students open it and type the test code, so it works for every test.')),
-    [{ text: 'Cancel' }, { text: 'Save', cls: 'main', run: async () => { await save(inp.value); } }]);
+  dialog(short ? 'Change the short link' : 'Add your short link', h('div', {}, h('p', {}, 'You do this once. Students open it and type the test code, so it works for every test.'), !demo && maker(home, 'amannzingly', async (made, box) => { await save(made); box.close(); }), h('label', { for: 'short' }, 'Or paste one you already have'), inp),
+    [{ text: 'Cancel' }, { text: 'Save pasted link', run: async () => { await save(inp.value); } }]);
 }
 export async function shareBox(t, saved, saveShort) {
   short = saved || String((window.PRACTICE || {}).short || '').trim();
   const buttons = [{ text: 'Try it as a student', run: () => { go({ t: t.code }); } }, { text: 'Done' }];
   const url = demo ? 'https://example.com/?t=' + t.code : linkTo({ t: t.code });
+  direct = demo ? '' : store.get('short:' + t.code, ''); const link = direct ? 'https://' + direct : url;
   const m = await matrix(url).catch(() => null);
-  const msg = `${t.title}\n${url}` + (short ? `\n\nOr open ${bare(short)} and type the code ${t.code}` : '');
+  const msg = `${t.title}\n${link}` + (short && !direct ? `\n\nOr open ${bare(short)} and type the code ${t.code}` : '');
   const save = async e => { const b = e.currentTarget, c = await poster(t, m); c.toBlob(x => { const a = h('a', { href: URL.createObjectURL(x), download: `${t.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'test'}-${t.code}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); b.textContent = 'Saved'; setTimeout(() => { b.textContent = 'Save QR picture'; }, 1800); }); };
   dialog(t.title, h('div', { class: 'share' },
     h('p', {}, 'For ', h('strong', {}, t.groups.join(', ')), demo && '. This is a preview, so the QR code does not open a real test.'),
     m ? qrCanvas(m, 720) : h('p', { class: 'err' }, 'The QR code could not load. The link still works.'),
     m && h('div', { class: 'row mid' }, h('button', { type: 'button', class: 'ghost', onclick: save }, 'Save QR picture'), h('button', { type: 'button', class: 'ghost', onclick: () => bigScreen(t, m) }, 'Show on full screen')),
-    h('label', { for: 'share-url' }, 'Link'), h('input', { id: 'share-url', readonly: true, value: url, onfocus: e => e.target.select() }),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: e => copy(url, e.currentTarget) }, 'Copy link'), h('a', { class: 'btn ghost', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(msg) }, 'Send by WhatsApp')),
-    h('p', {}, short ? 'Or tell them to open ' : 'Or tell them to open the website and type ', short && [h('strong', {}, bare(short)), ' and type '], h('strong', {}, t.code), '.', saved !== undefined && [' ', h('button', { type: 'button', class: 'link', onclick: e => { e.currentTarget.closest('dialog').close(); askShort(saveShort); } }, short ? 'Change the short link' : 'Add a short link')])), buttons);
+    h('label', { for: 'share-url' }, 'Link'), h('input', { id: 'share-url', readonly: true, value: link, onfocus: e => e.target.select() }),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: e => copy(link, e.currentTarget) }, 'Copy link'), h('a', { class: 'btn ghost', target: '_blank', rel: 'noopener', href: 'https://wa.me/?text=' + encodeURIComponent(msg) }, 'Send by WhatsApp')),
+    direct ? h('p', {}, 'The full link works too. ', h('button', { type: 'button', class: 'link', onclick: e => copy(url, e.currentTarget) }, 'Copy full link'), ' ', h('button', { type: 'button', class: 'link', onclick: e => { store.set('short:' + t.code); e.currentTarget.closest('dialog').close(); shareBox(t, saved, saveShort); } }, 'Make a different one')) : !demo && maker(url, 'aman_' + t.code.toLowerCase(), (made, box) => { store.set('short:' + t.code, made); box.close(); shareBox(t, saved, saveShort); }),
+    !direct && h('p', {}, short ? 'Or tell them to open ' : 'Or tell them to open the website and type ', short && [h('strong', {}, bare(short)), ' and type '], h('strong', {}, t.code), '.', saved !== undefined && [' ', h('button', { type: 'button', class: 'link', onclick: e => { e.currentTarget.closest('dialog').close(); askShort(saveShort); } }, short ? 'Change' : 'Make a short link for the website')])), buttons);
 }
