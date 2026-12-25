@@ -13,7 +13,7 @@ export function questionBody(q, passages) {
 
 let F = null, ctx = null, showForm = false;
 const lessonsOf = s => s.topics.flatMap(t => t.lessons), subj = id => ctx.bank().subjects.find(s => s.id === id);
-const emptyOptions = sid => Array.from({ length: sid === 'chem' ? 5 : 4 }, () => ({ text: '', why: '' }));
+const emptyOptions = sid => Array.from({ length: ['chem', 'utbk'].includes(sid) ? 5 : 4 }, () => ({ text: '', why: '' }));
 const fresh = sid => ({ id: null, subject: sid, lesson: '', newLesson: '', topic: '', skill: '', newSkill: '', tip: '', type: 'mcq', text: '', options: emptyOptions(sid), right: -1, keepOrder: false, notes: false, number: '', unit: '', tolerance: '', accept: '', task: 2, min: '', explanation: '', level: 2, passage: { id: '', title: '', text: '' }, keepFigure: true, more: sid === 'ier' });
 
 export function editQuestion(c, id) {
