@@ -13,7 +13,7 @@ export async function openTeacher() {
   key = demo ? window.DEMO_KEY : key || store.get('key', '');
   if (!key) return login();
   if (!bank) show(h('p', { class: 'loading' }, 'Opening your page…'));
-  try { if (!bank) { const r = await call('bank'); own = !!r.own; canPic = !!r.pictures; if (canPic) picSource(async ids => (await call('pictures', { ids })).pictures); setBank(r.bank); } await refresh(); }
+  try { if (!bank) { const r = await call('bank'); own = !!r.own; canPic = !!r.pictures; if (canPic) picSource(async ids => (await call('pictures', { ids })).pictures); setBank(r.bank); } await refresh(); if (data.alerts?.on && !data.alerts.site && !demo) call('setAlerts', { ...data.alerts, site: linkTo({ teacher: '1' }) }).catch(() => 0); }
   catch (e) { if (e.code === 'auth') { store.set('key'); key = ''; return login('That passcode is not right.'); } return login(e.message); }
   draw();
 }
@@ -106,9 +106,18 @@ const closeText = t => { const d = t.options.closes && t.status === 'open' && ne
 const localTime = iso => { const d = new Date(iso); return iso && !isNaN(d) ? new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; };   // the form a date box needs
 function testsTab(main) {
   if (view.code) return testPage(main, data.tests.find(t => t.code === view.code));
-  add(main, h('h1', {}, 'Tests'));
+  add(main, h('div', { class: 'row between' }, h('h1', {}, 'Tests'), h('button', { class: 'ghost small', onclick: alertsBox }, data.alerts ? `Email alerts: ${data.alerts.on ? 'on' : 'off'}` : 'Email alerts')));
+  if (data.alerts?.on && data.alerts.problem) add(main, h('div', { class: 'suggest' }, h('p', {}, h('strong', {}, 'Email alerts: '), data.alerts.problem)));
   if (!data.tests.length) return add(main, h('p', { class: 'empty' }, 'No tests yet. Make the first one under New test.'));
   add(main, h('div', { class: 'list' }, data.tests.map(t => { const at = data.attempts.filter(a => a.code === t.code && a.status === 'active'), m = avg(pcts(at)); return h('article', { class: 'line' }, h('div', {}, h('button', { class: 'link name', onclick: () => { view = { code: t.code }; draw(); } }, t.title), h('small', {}, [classNames(t), plural(t.questions.length, 'question'), 'made ' + t.created.slice(0, 10)].join(' · ')), closeText(t) && h('small', { class: 'closes' }, closeText(t))), h('div', { class: 'stat' }, h('b', {}, String(at.length)), h('small', {}, 'sent in')), h('div', { class: 'stat' }, h('b', {}, m === null ? '–' : m + '%'), h('small', {}, 'average')), h('div', { class: 'row' }, h('span', { class: 'state ' + (t.closed ? 'off' : 'on') }, t.closed ? 'Closed' : 'Open'), t.groups.length > 0 && h('button', { class: 'ghost small', onclick: () => share(t) }, 'Link and QR'))); })));
+}
+// An email to the tutor each time a student sends a test. The Google script sends it.
+function alertsBox() {
+  if (!data.alerts) return dialog('Email alerts', updateSteps('To get an email when a student finishes a test, update the code in your Google Sheet once:', ['Next to Run, choose turnOnEmails and press Run. Allow access, then check that the test email arrives.']), [{ text: 'Close' }]);
+  const a = data.alerts, on = h('input', { type: 'checkbox', checked: a.on }), to = h('input', { id: 'alert-to', type: 'email', value: a.to, placeholder: 'name@gmail.com', autocomplete: 'email' });
+  const save = async () => { data.alerts = (await call('setAlerts', { on: on.checked, to: to.value, site: demo ? '' : linkTo({ teacher: '1' }) })).alerts; };
+  dialog('Email alerts', h('div', {}, h('label', { class: 'check' }, on, 'Email me when a student finishes a test'), h('label', { for: 'alert-to' }, 'Send to'), to, h('p', { class: 'hint' }, 'Each email has the student’s name, class, score and what to improve. A normal Google account can send about 100 a day.')),
+    [{ text: 'Send a test email', run: async () => { await save(); data.alerts = (await call('testAlert')).alerts; draw(); toast(demo ? 'This is a preview, so no email was sent.' : 'Sent. Check your inbox.'); } }, { text: 'Save', cls: 'main', run: async () => { await save(); draw(); toast(on.checked ? 'Email alerts are on.' : 'Email alerts are off.'); } }]);
 }
 function testPage(main, t) {
   if (!t) { view = {}; return testsTab(main); }
