@@ -3,42 +3,17 @@ import { h, dialog, copy, linkTo, go, demo, store } from './lib.js';
 let short = '', direct = '';                                       // short: one link for the whole website. direct: a short link to this test.
 const bare = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
-// Makes a short link with is.gd, or with da.gd when this network or browser blocks is.gd (both free, no account).
-// They only receive the address, which holds no names or answers.
-export let service = 'is.gd';
+// Makes a short link with is.gd (free, no account). It only receives the address, which holds no names or answers.
+// Some networks and ad blockers stop is.gd. The box below then offers TinyURL, which opens the test directly too.
 const plain = s => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^[a-z]+\.[a-z]+\//, '').replace(/[\s-]+/g, '_');
-const compact = s => { s = plain(s); return s.length > 10 ? s.replace(/_/g, '') : s; };                      // da.gd keeps only 10 characters
-const ask = async (url, o) => { let r; try { r = await fetch(url + '?' + new URLSearchParams(o), { signal: AbortSignal.timeout(9000), referrerPolicy: 'no-referrer' }); return { status: r.status, text: (await r.text()).trim() }; } catch { return null; } };   // null: no answer at all
-const TAKEN = 'That name is already taken. Try another one.', BUSY = 'Too many short links at once. Wait a few minutes and try again.', ODD = 'The link shortener could not make this link. The full link still works.';
-async function isgd(url, name) {
+export async function shorten(url, name) {
+  name = plain(name);
   if (!/^[a-z0-9_]{5,30}$/.test(name)) throw new Error('Use 5 to 30 letters, numbers or _ for the name.');
-  const get = async (page, o) => { const r = await ask(`https://is.gd/${page}.php`, { format: 'json', ...o }); try { return r && JSON.parse(r.text); } catch { return null; } };   // a "blocked" page is not JSON
-  const r = await get('create', { url, shorturl: name });
-  if (!r) return null;
+  const ask = async (page, o) => { try { const r = await fetch(`https://is.gd/${page}.php?` + new URLSearchParams({ format: 'json', ...o }), { signal: AbortSignal.timeout(9000), referrerPolicy: 'no-referrer' }); return await r.json(); } catch { throw Object.assign(new Error('is.gd cannot be reached from here. An ad blocker or your internet provider may be blocking it. Use TinyURL below.'), { blocked: true }); } };
+  const r = await ask('create', { url, shorturl: name });
   if (r.shorturl) return 'is.gd/' + name;
-  if (r.errorcode === 2) { if ((await get('forward', { shorturl: name }))?.url === url) return 'is.gd/' + name; throw new Error(TAKEN); }   // made earlier for this same page: use it again
-  throw new Error(r.errorcode === 3 ? BUSY : ODD);
-}
-async function dagd(url, name) {
-  if (!/^[a-z0-9_]{4,10}$/.test(name)) throw new Error('With da.gd, use 4 to 10 letters, numbers or _ for the name.');
-  const r = await ask('https://da.gd/s', { url, shorturl: name });
-  if (!r) return null;
-  if (r.status === 200 && r.text === 'https://da.gd/' + name) return 'da.gd/' + name;
-  if (/taken/i.test(r.text)) { if ((await ask('https://da.gd/coshorten/' + name, {}))?.text === url) return 'da.gd/' + name; throw new Error(TAKEN); }
-  if (r.status === 429) throw new Error(BUSY);
-  if (r.status === 200) return null;                                                                          // someone else answered in its place
-  throw new Error(ODD);
-}
-// onSwitch(name) runs when is.gd cannot be reached, so the box can show da.gd and the shorter name.
-export async function shorten(url, typed, onSwitch = () => {}) {
-  if (service === 'is.gd') {
-    const made = await isgd(url, plain(typed)); if (made) return made;
-    service = 'da.gd'; if (compact(typed).length <= 10) typed = compact(typed); onSwitch(typed);
-    if (compact(typed).length > 10) throw new Error('is.gd cannot be reached from here, so this link will use da.gd. Its names have 10 characters at most. Shorten the name and press again.');
-  }
-  const made = await dagd(url, plain(typed)); if (made) return made;
-  service = 'is.gd'; onSwitch(typed);
-  throw new Error('Neither is.gd nor da.gd can be reached from here. An ad blocker or your internet provider may be blocking them. Use TinyURL below. The full link still works too.');
+  if (r.errorcode === 2) { if ((await ask('forward', { shorturl: name }).catch(() => ({}))).url === url) return 'is.gd/' + name; throw new Error('That name is already taken. Try another one.'); }   // made earlier for this same page: use it again
+  throw new Error(r.errorcode === 3 ? 'Too many short links at once. Wait a few minutes and try again.' : 'The link shortener could not make this link. The full link still works.');
 }
 const pasted = s => { s = bare(s.trim()); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+\/[^\s/]\S{0,90}$/i.test(s)) throw new Error('Paste the whole short link, such as tinyurl.com/kckp-xi1.'); return s; };
 const caption = t => direct ? ['Scan, or open', direct] : short ? [`Scan, or open ${bare(short)} and type`, t.code] : ['Scan to open the test. Test code:', t.code];
@@ -81,15 +56,16 @@ function bigScreen(t, m) {
 }
 // "is.gd/ [name] [Make short link]", and TinyURL by hand for when the automatic ones are blocked. TinyURL does not let a website read its answer, so that link is pasted.
 function maker(url, name, done, paste) {
-  const inp = h('input', { id: 'short-name', value: name, maxlength: 60, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } } }), err = h('p', { class: 'err', role: 'alert' }), site = h('span', {}, service + '/');
-  const fit = n => { site.textContent = service + '/'; if (n) inp.value = n; };
-  if (service === 'da.gd') fit(compact(name).slice(0, 10));
-  const run = async (b, busy, work) => { const t = b.textContent, box = b.closest('dialog'); b.disabled = true; b.textContent = busy; err.textContent = ''; try { await done(await work(), box); } catch (e) { err.textContent = e.message; if (/TinyURL below/.test(e.message)) other.open = true; } b.disabled = false; b.textContent = t; };
-  const btn = h('button', { type: 'button', class: 'ghost', onclick: () => run(btn, 'Making it…', () => shorten(url, inp.value, fit)) }, 'Make short link');
+  const inp = h('input', { id: 'short-name', value: name, maxlength: 60, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); btn.click(); } } }), err = h('p', { class: 'err', role: 'alert' });
+  const run = async (b, busy, work) => { const t = b.textContent, box = b.closest('dialog'); b.disabled = true; b.textContent = busy; err.textContent = ''; try { await done(await work(), box); } catch (e) { err.textContent = e.message; if (e.blocked) other.open = true; err.scrollIntoView({ block: 'center' }); } b.disabled = false; b.textContent = t; };
+  const btn = h('button', { type: 'button', class: 'ghost', onclick: () => run(btn, 'Making it…', () => shorten(url, inp.value)) }, 'Make short link');
   const got = paste && h('input', { id: 'short-paste', placeholder: 'tinyurl.com/kckp-xi1', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }), use = paste && h('button', { type: 'button', class: 'ghost', onclick: () => run(use, 'Saving…', async () => pasted(got.value)) }, 'Use this link');
-  const tiny = h('a', { class: 'btn ghost', target: '_blank', rel: 'noopener noreferrer', href: '#', onclick: e => { const n = plain(inp.value).replace(/_/g, '-').slice(0, 30); e.currentTarget.href = 'https://tinyurl.com/api-create.php?' + new URLSearchParams({ url, ...(n.length >= 5 && { alias: n }) }); } }, 'Make it on TinyURL');
-  const other = h('details', { class: 'other' }, h('summary', {}, 'Use TinyURL instead'), h('p', {}, 'A new tab shows your link. Copy it and paste it ' + (paste ? 'here.' : 'in the box below.') + ' If the tab says “Error”, change the name above and try again.'), tiny, paste && h('label', { for: 'short-paste' }, 'Paste the short link'), paste && h('div', { class: 'maker two' }, got, use));
-  return h('div', {}, h('label', { for: 'short-name' }, 'Short link (you can change the name)'), h('div', { class: 'maker' }, site, inp, btn), err, other);
+  const tiny = h('a', { class: 'btn ghost', target: '_blank', rel: 'noopener noreferrer', href: '#', onclick: e => {
+    const n = plain(inp.value).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); if (n.length < 5) { e.preventDefault(); err.textContent = 'Use at least 5 letters or numbers for the name.'; return; }
+    err.textContent = ''; e.currentTarget.href = 'https://tinyurl.com/api-create.php?' + new URLSearchParams({ url, alias: n });
+    (got || document.getElementById('short')).value = 'tinyurl.com/' + n; } }, 'Make it on TinyURL');
+  const other = h('details', { class: 'other' }, h('summary', {}, 'Use TinyURL instead'), h('p', {}, `A new tab shows your link. If it is the same as the link below, come back and press “${paste ? 'Use this link' : 'Save pasted link'}”. If the tab says “Error”, that name is taken: change the name above and try again.`), tiny, paste && h('label', { for: 'short-paste' }, 'TinyURL link'), paste && h('div', { class: 'maker two' }, got, use));
+  return h('div', {}, h('label', { for: 'short-name' }, 'Short link (you can change the name)'), h('div', { class: 'maker' }, h('span', {}, 'is.gd/'), inp, btn), err, other);
 }
 // Asks for the tutor's short link. One link to the start page works for every test.
 function askShort(save) {
