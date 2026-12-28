@@ -27,7 +27,7 @@ export function rich(s, inline) {
   const math = [], pic = [];
   s = String(s).replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { wantPic(id); pic.push(`<img class="pic" data-pic="${id}" alt="${esc(d || 'picture')}"${pics.has(id) ? ` src="${pics.get(id)}"` : ''}>`); return '\u0003' + (pic.length - 1) + '\u0003'; });
   let t = esc(String(s).replace(/\\\$/g, '\u0001').replace(/\$([^$]+)\$/g, (m, x) => { math.push(x); return '\u0002' + (math.length - 1) + '\u0002'; }));
-  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_{4,}/g, '<span class="gap" role="img" aria-label="blank"></span>');
+  t = t.replace(/\*\*((?:[^*]|\*[^*]+\*(?!\*))+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_{4,}/g, '<span class="gap" role="img" aria-label="blank"></span>');
   t = inline ? t : t.split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
   return t.replace(/\u0002(\d+)\u0002/g, (m, i) => { try { return katex.renderToString(math[i], { throwOnError: false, strict: false }); } catch { return esc(math[i]); } }).replace(/\u0001/g, '$').replace(/\u0003(\d+)\u0003/g, (m, i) => pic[i] || '');
 }

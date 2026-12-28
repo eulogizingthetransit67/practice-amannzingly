@@ -2,6 +2,7 @@ import { h, addPics, picSource, add, fill, show, R, rich, api, store, go, linkTo
 import { shareBox } from './share.js';
 import { questionsTab, editQuestion, openList, questionBody, numText, updateSteps } from './questions.js';
 import { report, items, passage } from './student.js';
+import { skillsOf } from './skills.js';
 
 let key = '', bank = null, own = false, canPic = false, data = null, tab = 'new', view = {};
 const call = (a, o) => api(a, { key, ...o }, a === 'load' || a === 'bank' ? 3 : 1);
@@ -59,7 +60,7 @@ function classesBox() {
 const classesLink = () => (!data.hidden || groupsKnown().length + data.hidden.length > 0) && h('button', { type: 'button', class: 'link', onclick: classesBox }, 'Remove a class');
 
 /* ---------- New test ---------- */
-let B = null; const blank = () => ({ sid: 'chem', lessons: new Set(), picked: new Set(), title: '', auto: true, groups: new Set(), minutes: '', closes: '', shuffle: true, review: true });
+let B = null; const blank = () => ({ sid: 'chem', lessons: new Set(), off: new Set(), picked: new Set(), title: '', auto: true, groups: new Set(), minutes: '', closes: '', shuffle: true, review: true });
 function groupPicker(set, onchange) {
   const box = h('div', { class: 'chips' }), inp = h('input', { id: 'newgroup', placeholder: 'Type a new one, e.g. XI IPA 1', maxlength: 60 });
   const addNew = () => { const v = inp.value.trim().replace(/\s+/g, ' '); if (v) { const k = [...groupsKnown(), ...set].find(g => g.toLowerCase() === v.toLowerCase()) || v; set.add(k); inp.value = ''; draw2(); inp.focus(); } };
@@ -67,10 +68,20 @@ function groupPicker(set, onchange) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addNew(); } }); draw2();
   return { el: h('div', {}, box, h('div', { class: 'row' }, inp, h('button', { type: 'button', class: 'ghost', onclick: addNew }, 'Add'))), flush: addNew };
 }
+// A ticked lesson gives all its questions, except the skills the tutor unticked: B.off holds "lesson|skill".
+const lessonQs = l => lessonOf[l].q.filter(i => !B.off.has(l + '|' + bank.q[i].s));
+const isPart = l => lessonQs(l).length < lessonOf[l].q.length;
+const setLesson = (l, on) => { [...B.off].forEach(x => { if (x.startsWith(l + '|')) B.off.delete(x); }); on ? B.lessons.add(l) : B.lessons.delete(l); };
+function setSkill(l, k, on) {
+  const all = skillsOf(lessonOf[l], bank).map(x => x[0]);
+  if (!B.lessons.has(l)) { setLesson(l, true); all.forEach(x => B.off.add(l + '|' + x)); }
+  on ? B.off.delete(l + '|' + k) : B.off.add(l + '|' + k);
+  if (all.every(x => B.off.has(l + '|' + x))) setLesson(l, false);
+}
 // Spread the pick over lessons and skills, and avoid near-identical number variants while other questions are left.
 function autopick(n) {
   const rnd = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]), out = [], fam = new Set(), per = {};
-  let pool = rnd([...B.lessons].flatMap(l => lessonOf[l].q)); const essays = pool.filter(i => bank.q[i].t === 'essay'), got = new Set(); essays.forEach(i => { if (!got.has(bank.q[i].l)) { got.add(bank.q[i].l); out.push(i); } });
+  let pool = rnd([...B.lessons].flatMap(lessonQs)); const essays = pool.filter(i => bank.q[i].t === 'essay'), got = new Set(); essays.forEach(i => { if (!got.has(bank.q[i].l)) { got.add(bank.q[i].l); out.push(i); } });
   pool = pool.filter(i => bank.q[i].t !== 'essay');
   while (out.length < n && pool.length) { const cost = i => { const q = bank.q[i]; return (fam.has(q.fam) ? 50 : 0) + (per[q.l] || 0) * 3 + (per[q.l + q.s] || 0) * 4 + (per['p' + q.p] ? -2 : 0); }; pool.sort((a, b) => cost(a) - cost(b)); const i = pool.shift(), q = bank.q[i]; out.push(i); if (q.fam) fam.add(q.fam); per[q.l] = (per[q.l] || 0) + 1; per[q.l + q.s] = (per[q.l + q.s] || 0) + 1; per['p' + q.p] = 1; }
   B.picked = new Set(out);
@@ -78,12 +89,13 @@ function autopick(n) {
 function builder(main) {
   B ||= blank();
   const left = h('section', { class: 'pool' }), right = h('section', { class: 'plan' }), list = h('section', { class: 'preview' });
-  const defTitle = () => { const L = [...B.lessons].map(l => lessonOf[l]); return L.length === 1 ? L[0].name : [...new Set(L.map(l => l.topic))].slice(0, 2).join(', '); };
+  const defTitle = () => { const L = [...B.lessons].map(l => lessonOf[l]), one = L.length === 1 && isPart(L[0].id) ? skillsOf(L[0], bank).filter(([k]) => !B.off.has(L[0].id + '|' + k)) : []; return one.length === 1 ? (L[0].sid === 'satrw' ? '' : L[0].name + ': ') + one[0][1] : L.length === 1 ? L[0].name : [...new Set(L.map(l => l.topic))].slice(0, 2).join(', '); };
   const drawPool = () => { const s = bank.subjects.find(x => x.id === B.sid);
     fill(left, h('h2', {}, 'Choose the lessons'), h('div', { class: 'subjects' }, bank.subjects.map(x => { const n = x.topics.flatMap(t => t.lessons).filter(l => B.lessons.has(l.id)).length; return h('button', { type: 'button', 'aria-pressed': String(x.id === B.sid), onclick: () => { B.sid = x.id; drawPool(); } }, x.name, n > 0 && h('b', {}, String(n))); })), h('p', { class: 'hint' }, s.note),
-      s.topics.map(t => ({ ...t, lessons: t.lessons.filter(l => l.q.length) })).filter(t => t.lessons.length).map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => all ? B.lessons.delete(i) : B.lessons.add(i)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => h('label', { class: 'check lesson' }, h('input', { type: 'checkbox', checked: B.lessons.has(l.id), onchange: e => { e.target.checked ? B.lessons.add(l.id) : B.lessons.delete(l.id); changed(); } }), h('span', {}, l.name), h('small', {}, plural(l.q.length, 'question'))))); })); };
-  const changed = () => { const n = [...B.lessons].reduce((x, l) => x + lessonOf[l].q.length, 0); autopick(Math.min(10, n)); if (B.auto) B.title = defTitle(); drawPool(); drawPlan(); drawList(); };
-  const pool = () => Object.keys(lessonOf).filter(l => B.lessons.has(l)).flatMap(l => lessonOf[l].q);
+      s.topics.map(t => ({ ...t, lessons: t.lessons.filter(l => l.q.length) })).filter(t => t.lessons.length).map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i) && !isPart(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => setLesson(i, !all)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => { const on = B.lessons.has(l.id), box = h('input', { type: 'checkbox', checked: on, onchange: e => { setLesson(l.id, e.target.checked); changed(); } }), sk = skillsOf(l, bank); box.indeterminate = on && isPart(l.id);
+        return [h('label', { class: 'check lesson' }, box, h('span', {}, l.name), h('small', {}, plural(l.q.length, 'question'))), sk.length > 0 && h('div', { class: 'skills', role: 'group', 'aria-label': 'Skills in ' + l.name }, sk.map(([k, name, n]) => h('label', { class: 'check lesson' }, h('input', { type: 'checkbox', checked: on && !B.off.has(l.id + '|' + k), onchange: e => { setSkill(l.id, k, e.target.checked); changed(); } }), h('span', {}, name), h('small', {}, String(n)))))]; })); })); };
+  const changed = () => { const n = [...B.lessons].reduce((x, l) => x + lessonQs(l).length, 0); autopick(Math.min(10, n)); if (B.auto) B.title = defTitle(); drawPool(); drawPlan(); drawList(); };
+  const pool = () => Object.keys(lessonOf).filter(l => B.lessons.has(l)).flatMap(lessonQs);
   const count = h('b', { class: 'big' });
   const drawPlan = () => { const n = pool().length, num = h('input', { id: 'howmany', type: 'number', min: 1, max: Math.min(120, n), value: B.picked.size || '', disabled: !n, onchange: e => { autopick(Math.max(1, Math.min(120, n, +e.target.value || 1))); drawPlan(); drawList(); } });
     const gp = groupPicker(B.groups), err = h('p', { class: 'err', role: 'alert' }), title = h('input', { id: 'title', maxlength: 120, value: B.title, placeholder: 'For example Post-test: Kc dan Kp', oninput: e => { B.title = e.target.value; B.auto = !B.title; } });
@@ -95,7 +107,7 @@ function builder(main) {
       err, h('button', { type: 'button', class: 'main', onclick: async e => { gp.flush(); if (!B.picked.size) return err.textContent = 'Tick at least one lesson.'; if (!B.title.trim()) return err.textContent = 'Give the test a title.'; if (!B.groups.size) return err.textContent = 'Add at least one group or class.'; const b = e.currentTarget; b.disabled = true; err.textContent = '';
         try { const order = Object.keys(bank.q); const { code } = await call('createTest', { title: B.title, questions: [...B.picked].sort((x, y) => order.indexOf(x) - order.indexOf(y)), groups: [...B.groups], options: { minutes: B.minutes, closes: B.closes ? new Date(B.closes).toISOString() : '', shuffle: B.shuffle, review: B.review } }); B = null; await refresh(); tab = 'tests'; draw(); share(data.tests.find(t => t.code === code)); } catch (x) { err.textContent = x.message; b.disabled = false; } } }, 'Create the link')); };
   const drawList = () => { const ids = pool(); count.textContent = String(B.picked.size); if (!ids.length) return fill(list, h('p', { class: 'empty' }, 'Tick a lesson and its questions appear here, with answers, so you can check them and choose the ones you want.'));
-    fill(list, h('h2', {}, 'Questions in the pool'), h('p', { class: 'hint' }, 'Ticked questions go into the test. You see the answers here; students do not.'), [...B.lessons].map(l => h('div', {}, h('h3', {}, lessonOf[l].name), lessonOf[l].q.map(i => preview(i))))); };
+    fill(list, h('h2', {}, 'Questions in the pool'), h('p', { class: 'hint' }, 'Ticked questions go into the test. You see the answers here; students do not.'), [...B.lessons].map(l => { const sk = skillsOf(lessonOf[l], bank), qs = lessonQs(l); return h('div', {}, h('h3', {}, lessonOf[l].name), sk.length ? sk.map(([k, name]) => { const list = qs.filter(i => bank.q[i].s === k); return list.length > 0 && [h('h4', {}, name), list.map(i => preview(i))]; }) : qs.map(i => preview(i))); })); };
   const preview = i => { const q = bank.q[i]; return h('details', { class: 'prev' }, h('summary', {}, h('input', { type: 'checkbox', 'aria-label': 'Use this question', checked: B.picked.has(i), onclick: e => e.stopPropagation(), onchange: e => { e.target.checked ? B.picked.add(i) : B.picked.delete(i); drawPlan(); } }), h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('small', {}, ['', 'Easier', 'Medium', 'Harder'][q.d || 1])), h('div', {}, questionBody(q, bank.passages), own && h('button', { type: 'button', class: 'link', onclick: () => { editQuestion(qctx, i); tab = 'questions'; draw(); } }, 'Edit'))); };
   add(main, h('div', { class: 'build' }, left, right), list); drawPool(); drawPlan(); drawList();
 }
@@ -164,16 +176,36 @@ function studentPage(main, s) {
   const drop = async () => act(() => call('setStudentStatus', { id: s.id, status: gone ? 'active' : 'removed' }), gone ? 'Restored.' : 'Removed. You can restore from “Show removed”.');
   const purge = () => dialog(`Delete ${s.name} for good?`, h('p', {}, `This erases ${plural(at.length, 'test')} and every answer from your Google Sheet. It cannot be undone here.`), [{ text: 'Keep' }, { text: 'Delete for good', cls: 'danger', run: async () => { await call('deleteStudent', { id: s.id }); view = { removed: true }; await refresh(); draw(); } }]);
   const m = avg(pcts(live)), good = tally('goodAt'), fix = tally('toImprove'), capd = x => x.charAt(0).toUpperCase() + x.slice(1);
-  add(main, h('button', { class: 'link', onclick: () => { view = gone ? { removed: true } : {}; draw(); } }, 'All students'), h('div', { class: 'row between' }, h('h1', {}, s.name, h('small', {}, s.group)), h('div', { class: 'row' }, !gone && [h('button', { class: 'ghost small', onclick: rename }, 'Rename'), h('button', { class: 'ghost small', onclick: merge }, 'Merge'), h('button', { class: 'ghost small', onclick: split }, 'Separate')], h('button', { class: 'ghost small', onclick: drop }, gone ? 'Restore' : 'Remove'), gone && h('button', { class: 'ghost small danger', onclick: purge }, 'Delete for good'))),
+  add(main, h('button', { class: 'link', onclick: () => { view = gone ? { removed: true } : {}; draw(); } }, 'All students'), h('div', { class: 'row between' }, h('h1', {}, s.name, h('small', {}, s.group)), h('div', { class: 'row' }, !gone && [live.length > 0 && h('button', { class: 'ghost small', onclick: () => progressBox(s, live) }, 'Progress report (PDF)'), h('button', { class: 'ghost small', onclick: rename }, 'Rename'), h('button', { class: 'ghost small', onclick: merge }, 'Merge'), h('button', { class: 'ghost small', onclick: split }, 'Separate')], h('button', { class: 'ghost small', onclick: drop }, gone ? 'Restore' : 'Remove'), gone && h('button', { class: 'ghost small danger', onclick: purge }, 'Delete for good'))),
     s.aliases.length > 0 && h('p', { class: 'hint' }, `Also typed as: ${s.aliases.join(', ')}`),
     h('div', { class: 'facts' }, h('div', { class: 'stat' }, h('b', {}, String(live.length)), h('small', {}, live.length === 1 ? 'test' : 'tests')), h('div', { class: 'stat' }, h('b', {}, m === null ? '–' : m + '%'), h('small', {}, 'average')), good.length > 0 && h('div', {}, h('h3', {}, 'Often strong in'), h('ul', {}, good.map(([x, n]) => h('li', {}, `${capd(x)} (${plural(n, 'test')})`)))), fix.length > 0 && h('div', {}, h('h3', {}, 'Needs practice in'), h('ul', {}, fix.map(([x, n]) => h('li', {}, `${capd(x)} (${plural(n, 'test')})`))))),
     h('h2', {}, 'Log'), at.length ? attemptTable(at, false, gone ? null : ticks) : h('p', { class: 'empty' }, 'No tests here.'));
+}
+/* ---------- Reports: made on this device when asked, never stored ---------- */
+const reports = () => import('./reports.js').catch(() => { throw new Error('Could not load the report maker. Check your internet and try again.'); });
+const keepNote = () => h('p', { class: 'hint' }, 'The file is made on this device and goes straight to your downloads. No copy is kept online.');
+function slidesBox(r) {
+  const some = r.items.some(i => i.ok === false), all = r.items.some(i => i.ok) ? h('input', { type: 'checkbox', id: 'dall', checked: !some }) : null;
+  dialog(`Slides for ${r.name}`, h('div', {}, h('p', {}, `A PowerPoint file about “${r.title}”: the score, results by skill, strengths, what to work on, ${some ? 'and the questions to go over' : 'and next steps'}. You can edit it in PowerPoint, Google Slides or Canva.`), all && some && h('label', { class: 'check' }, all, 'Also include the questions answered correctly'), keepNote()), [{ text: 'Cancel' }, { text: 'Download slides', cls: 'main', run: async () => { await (await reports()).deck(r, { all: !!all?.checked && some }); toast('Saved in your downloads.'); } }]);
+}
+function progressBox(s, live) {
+  const list = [...live].reverse(), picks = new Map(list.map(a => [a.id, h('input', { type: 'checkbox', checked: true })])), box = h('div', {}), done = new Map();
+  let fam = null; const sel = h('select', { id: 'pfam', onchange: e => { fam = e.target.value; } }), status = h('p', { class: 'hint', role: 'status' });
+  const first = () => { fill(box, h('p', {}, 'Tick the tests to include.'), h('div', { class: 'ticks' }, list.map(a => h('label', { class: 'check lesson' }, picks.get(a.id), h('span', {}, a.title), h('small', {}, [a.submitted.slice(0, 10), a.total ? a.percent + '%' : a.band !== '' ? 'Band ' + a.band : ''].filter(Boolean).join(' · '))))), h('p', { class: 'hint' }, 'SAT and IELTS reports have an English part and an Indonesian part.'), keepNote(), status); };
+  first();
+  dialog(`Progress report for ${s.name}`, box, [{ text: 'Cancel' }, { text: 'Download PDF', cls: 'main', run: async d => {
+    const ids = list.filter(a => picks.get(a.id).checked).map(a => a.id); if (!ids.length) throw new Error('Tick at least one test.');
+    const mod = await reports(), todo = ids.filter(i => !done.has(i)), say = () => { status.textContent = `Reading the answers: ${ids.length - todo.length} of ${ids.length} tests…`; }; say();
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { const id = todo.shift(); try { done.set(id, (await call('attempt', { id })).result); } catch (e) { todo.length = 0; status.textContent = ''; throw e; } say(); } }));
+    status.textContent = ''; const res = ids.map(i => done.get(i)), fams = mod.familiesIn(res, bank); if (!fams.length) throw new Error('These tests have no questions left in the pool, so there is nothing to report.');
+    if (fams.length > 1 && !fams.includes(fam)) { fam = fams[0]; fill(sel, fams.map(f => h('option', { value: f }, mod.FAMILIES[f].name))); fill(box, h('label', { for: 'pfam' }, 'Which subject is this report about?'), sel, h('p', { class: 'hint' }, 'These tests cover more than one subject. Each subject has its own report.'), keepNote(), status); return false; }
+    if (fams.length === 1) fam = fams[0]; status.textContent = 'Making the PDF…'; try { await mod.progress(res, fam, bank); } finally { status.textContent = ''; } toast('Saved in your downloads.'); if (fams.length > 1) return false; } }]);
 }
 async function attemptPage(a) {
   const main = document.querySelector('main'); fill(main, h('p', { class: 'loading' }, 'Opening the answers…')); scrollTo(0, 0);
   let r; try { r = (await call('attempt', { id: a.id })).result; addPics(r.pictures); } catch (e) { fill(main, h('p', { class: 'err' }, e.message)); return; }
   const mark = i => { if (!i.a) return null; const names = ['Task achievement or response', 'Coherence and cohesion', 'Vocabulary (lexical resource)', 'Grammar range and accuracy'], sel = names.map((n, k) => h('select', { id: `b${k}-${i.id}` }, h('option', { value: '' }, '–'), Array.from({ length: 19 }, (_, z) => 9 - z / 2).map(v => h('option', { value: v, selected: i.mark?.bands[k] === v }, v.toFixed(1))))), com = h('textarea', { id: 'c-' + i.id, rows: 4, maxlength: 4000, value: i.mark?.comment || '' }), err = h('p', { class: 'err', role: 'alert' });
     return h('div', { class: 'marker' }, h('h3', {}, 'Mark this writing'), h('div', { class: 'grid4' }, names.map((n, k) => h('label', { for: `b${k}-${i.id}` }, n, sel[k]))), h('label', { for: 'c-' + i.id }, 'Comments for the student'), com, err, h('button', { class: 'main small', onclick: async e => { if (sel.some(x => x.value === '')) return err.textContent = 'Give all four bands.'; const b = e.currentTarget; b.disabled = true; try { await call('gradeEssay', { id: a.id, question: i.id, bands: sel.map(x => +x.value), comment: com.value }); await refresh(); await attemptPage(a); toast('Saved. The student sees it on the same result link.'); } catch (x) { err.textContent = x.message; b.disabled = false; } } }, 'Save the mark')); };
-  fill(main, h('button', { class: 'link', onclick: draw }, 'Back'), h('div', { class: 'row between' }, h('h1', {}, r.name, h('small', {}, r.title)), h('div', { class: 'row' }, !demo && h('button', { class: 'ghost small', onclick: e => copy(linkTo({ r: r.id }), e.currentTarget) }, 'Copy result link'), h('button', { class: 'ghost small', onclick: async () => { await act(() => call('setAttemptStatus', { id: a.id, status: a.status === 'removed' ? 'active' : 'removed' }), a.status === 'removed' ? 'Restored.' : 'Removed from the results.'); } }, a.status === 'removed' ? 'Restore this test' : 'Remove this test'))),
+  fill(main, h('button', { class: 'link', onclick: draw }, 'Back'), h('div', { class: 'row between' }, h('h1', {}, r.name, h('small', {}, r.title)), h('div', { class: 'row' }, h('button', { class: 'ghost small', onclick: () => slidesBox(r) }, 'Download slides'), !demo && h('button', { class: 'ghost small', onclick: e => copy(linkTo({ r: r.id }), e.currentTarget) }, 'Copy result link'), h('button', { class: 'ghost small', onclick: async () => { await act(() => call('setAttemptStatus', { id: a.id, status: a.status === 'removed' ? 'active' : 'removed' }), a.status === 'removed' ? 'Restored.' : 'Removed from the results.'); } }, a.status === 'removed' ? 'Restore this test' : 'Remove this test'))),
     h('p', { class: 'hint' }, [r.total ? `${r.percent}% (${r.right} of ${r.total})` : '', r.band !== '' ? `Band ${r.band}` : '', r.submitted, `${r.minutes} min`, r.group].filter(Boolean).join(' · ')), ...[report(r), items(r, undefined, mark)].filter(Boolean));
 }
