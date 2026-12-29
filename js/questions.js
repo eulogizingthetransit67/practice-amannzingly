@@ -9,7 +9,7 @@ export function questionBody(q, passages) {
   return [p && h('details', {}, h('summary', {}, 'Passage: ' + p.title), R(p.text)), R(q.q), q.tb && table(q.tb), q.ch && chart(q.ch),
     q.t === 'mcq' && h('ul', { class: 'key' }, q.o.map((o, k) => h('li', { class: k === q.a ? 'right' : '' }, h('span', { class: 'rich', html: rich(o, true) }), k === q.a && h('small', {}, 'Correct answer'), q.w?.[k] && h('small', { class: 'note' }, h('span', { class: 'rich', html: rich(q.w[k], true) }))))),
     q.t === 'short' && h('p', {}, 'Answer: ', h('strong', {}, q.n !== undefined ? numText(q.n) + (q.unit ? ' ' + q.unit : '') : q.a.join(' / ')), q.tol >= 1e-4 && ` (anything within ${numText(q.tol)} is accepted)`),
-    q.t === 'essay' && h('p', { class: 'hint' }, `Task ${q.task}, at least ${q.min} words. You mark this one yourself.`), q.x && R(q.x, 'exp')];
+    q.t === 'essay' && h('p', { class: 'hint' }, `Task ${q.task}, at least ${q.min} words. You mark this one yourself.`), q.note && h('details', {}, h('summary', {}, 'Marking notes (only you see these)'), R(q.note)), q.x && R(q.x, 'exp')];
 }
 
 let F = null, ctx = null, showForm = false, showImport = false;

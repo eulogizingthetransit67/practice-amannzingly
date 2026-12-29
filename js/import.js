@@ -1,13 +1,12 @@
 // Import questions: reads a question file on this device and saves its questions one by one, exactly like the Add a question form.
-import { h, add, fill, tagsOf, noTags } from './lib.js';
+import { h, add, fill, tagsOf } from './lib.js';
+import { flat, sign } from './sign.js';
 
 const FORMAT = 'practice-amannzingly-pool', plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const KEYS = ['lesson', 'skill', 'type', 'text', 'right', 'keepOrder', 'number', 'unit', 'tolerance', 'accept', 'task', 'min', 'explanation', 'level'];
 const BLANK = { newLesson: '', topic: '', newSkill: '', tip: '', right: -1, keepOrder: false, number: '', unit: '', tolerance: '', accept: '', task: 2, min: '', explanation: '', level: 2, keepFigure: true };
 // Questions the tutor removed count as added, so a second import does not bring them back.
 // Two questions are the same when their lesson, text and options match. Pictures get a new id when they are saved, so they do not count, and neither do tags.
-const flat = s => noTags(s || '').replace(/\[\[pic:[^\]]*\]\]/g, '').replace(/\s+/g, ' ').trim();
-const sign = (lesson, text, options) => [lesson, flat(text), ...(options || []).map(flat)].join('\u0001');
 const mark = x => sign(x.q.lesson, x.q.text, x.q.type === 'mcq' && x.options.map(o => o.text).filter(o => o.trim()));
 const picsIn = s => [...String(s || '').matchAll(/\[\[pic:([a-z0-9]+)/g)].map(m => m[1]);
 
@@ -27,7 +26,8 @@ function read(text) {
 }
 
 const lessons = bank => new Map(bank.subjects.flatMap(s => s.topics.flatMap(t => t.lessons.map(l => [l.id, { ...l, sid: s.id, subject: s.name }]))));
-const have = bank => new Map(Object.entries(bank.q).map(([id, q]) => [sign(q.l, q.q, q.o), id]));
+// Built-in questions that came from a file keep its code in q.src, because their text may have been tidied since.
+const have = bank => { const all = Object.entries(bank.q); return new Map([...all.filter(([, q]) => q.src).map(([id, q]) => [q.src, id]), ...all.map(([id, q]) => [sign(q.l, q.q, q.o), id])]); };
 const untagged = (x, q) => tagsOf(x.q.text).filter(t => !tagsOf(q.q).includes(t));
 // Sorts the file into questions that are new, already there, or impossible to add, with the reason.
 function sort(ctx) {
