@@ -1,5 +1,6 @@
 // The tutor's own questions: the list, the form to add or change one, and the live preview.
 import { h, add, fill, R, rich, table, chart, dialog, addPics } from './lib.js';
+import { importPage } from './import.js';
 
 export const numText = n => String(Math.abs(n) >= 1 ? Math.round(n * 1000) / 1000 : Number(n.toPrecision(4)));
 // One question with its answer and explanation, as the tutor sees it.
@@ -11,7 +12,7 @@ export function questionBody(q, passages) {
     q.t === 'essay' && h('p', { class: 'hint' }, `Task ${q.task}, at least ${q.min} words. You mark this one yourself.`), q.x && R(q.x, 'exp')];
 }
 
-let F = null, ctx = null, showForm = false;
+let F = null, ctx = null, showForm = false, showImport = false;
 const lessonsOf = s => s.topics.flatMap(t => t.lessons), subj = id => ctx.bank().subjects.find(s => s.id === id);
 const emptyOptions = sid => Array.from({ length: ['chem', 'utbk'].includes(sid) ? 5 : 4 }, () => ({ text: '', why: '' }));
 const fresh = sid => ({ id: null, subject: sid, lesson: '', newLesson: '', topic: '', skill: '', newSkill: '', tip: '', type: 'mcq', text: '', options: emptyOptions(sid), right: -1, keepOrder: false, notes: false, number: '', unit: '', tolerance: '', accept: '', task: 2, min: '', explanation: '', level: 2, passage: { id: '', title: '', text: '' }, keepFigure: true, more: sid === 'ier' });
@@ -23,13 +24,14 @@ export function editQuestion(c, id) {
   if (q.n !== undefined) Object.assign(F, { number: String(q.n), unit: q.unit || '', tolerance: q.tol ? String(q.tol) : '' });
   if (Array.isArray(q.a)) F.accept = q.a.join('\n');
   if (q.t === 'essay') Object.assign(F, { task: q.task, min: q.min });
-  showForm = true;
+  showForm = true; showImport = false;
 }
-export const openList = () => { showForm = false; };
+export const openList = () => { showForm = showImport = false; };
 
 export function questionsTab(main, c) {
   ctx = c;
   if (!ctx.own()) return add(main, h('h1', {}, 'My questions'), updateSteps('One step left: update the code in your Google Sheet.'));
+  if (showImport) return importPage(main, ctx, () => { showImport = false; ctx.draw(); });
   if (!ctx.pictures() && !showForm) add(main, updateSteps('To use pictures and your short link, update the code in your Google Sheet.'));
   showForm ? form(main) : list(main);
 }
@@ -41,7 +43,7 @@ function list(main) {
   const bank = ctx.bank(), all = Object.entries(bank.q), mine = all.filter(([, q]) => q.own === 'active'), gone = all.filter(([, q]) => q.own === 'removed');
   const row = ([id, q]) => h('details', { class: 'prev' }, h('summary', {}, h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), q.from && h('small', {}, 'Your version')), h('div', {}, questionBody(q, bank.passages),
     h('div', { class: 'row' }, q.own === 'active' ? [h('button', { class: 'ghost small', onclick: () => { editQuestion(ctx, id); ctx.draw(); } }, 'Edit'), h('button', { class: 'ghost small danger', onclick: () => remove(id, q) }, 'Remove')] : h('button', { class: 'ghost small', onclick: () => status(id, 'active', 'Back in the pool.') }, 'Put back in the pool'))));
-  add(main, h('div', { class: 'row between' }, h('h1', {}, 'My questions'), h('button', { class: 'main', onclick: () => { F ||= fresh('chem'); if (F.id) F = fresh(F.subject); showForm = true; ctx.draw(); } }, 'Add a question')),
+  add(main, h('div', { class: 'row between' }, h('h1', {}, 'My questions'), h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { showImport = true; ctx.draw(); } }, 'Import questions'), h('button', { class: 'main', onclick: () => { F ||= fresh('chem'); if (F.id) F = fresh(F.subject); showForm = true; ctx.draw(); } }, 'Add a question'))),
     h('p', { class: 'hint' }, 'Questions you add join the pool under New test straight away. To correct a built-in question, tick its lesson under New test, open the question and press Edit.'));
   if (!mine.length) add(main, h('p', { class: 'empty' }, 'You have not added any questions yet.'));
   bank.subjects.forEach(s => lessonsOf(s).forEach(l => { const its = mine.filter(([, q]) => q.l === l.id); if (its.length) add(main, h('section', { class: 'preview' }, h('h3', {}, l.name, ' ', h('small', {}, s.name)), its.map(row))); }));
