@@ -1,4 +1,4 @@
-import { h, addPics, add, fill, show, R, rich, table, chart, api, store, go, linkTo, dialog, logo, bands, copy, demo, tutor } from './lib.js';
+import { h, addPics, add, fill, show, R, rich, table, chart, api, store, go, linkTo, dialog, logo, bands, copy, demo, tutor, badge } from './lib.js';
 
 const S = {
   en: { q: 'questions', q1: 'question', min: 'minutes', notime: 'No time limit', name: 'Your name', nameHint: `So ${tutor} knows whose work this is. Use the same name every time.`, cls: 'Your class', pick: 'Choose your class', start: 'Start', resume: 'Continue where you stopped', closed: 'This test is closed', closedText: 'Ask your tutor if you still need to take it.', needName: 'Type your name first.', needCls: 'Choose your class first.',
@@ -73,7 +73,7 @@ function run(t, L, d, key) {
     else input = h('div', { class: 'short' }, h('label', { for: 'ans' }, L.type), h('div', { class: 'row' }, h('input', { id: 'ans', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 80, inputmode: q.num ? 'text' : null, value: d.answers[q.id] || '', oninput: e => set(e.target.value), onkeydown: e => { if (e.key === 'Enter' && d.at < qs.length - 1) move(d.at + 1); } }), q.unit && h('span', {}, q.unit)), q.num && h('p', { class: 'hint' }, L.numHint));
     const last = d.at === qs.length - 1, p = q.p && t.passages[q.p], fresh = q.p !== lastP, at = L.at(d.at + 1, qs.length), flag = !!d.flags[q.id];
     const see = v => { if (body.dataset.view === 'read') readY = scrollY; body.dataset.view = v; body.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); scrollTo(0, v === 'read' ? readY : 0); };
-    const card = h('section', { class: 'question', tabindex: -1, 'aria-label': at }, h('div', { class: 'card' }, h('div', { class: 'prompt' }, R(q.q), figure(q))), input,
+    const card = h('section', { class: 'question', tabindex: -1, 'aria-label': at }, h('div', { class: 'card' }, h('div', { class: 'prompt' }, badge(q), R(q.q), figure(q))), input,
       h('div', { class: 'nav' }, h('button', { type: 'button', class: 'ghost', disabled: d.at === 0, onclick: () => move(d.at - 1) }, L.prev), h('button', { type: 'button', class: 'main', onclick: last ? ask : () => move(d.at + 1) }, last ? L.finish : L.next)));
     const old = body.querySelector('.passage'), keep = old && !fresh ? old.scrollTop : 0, ps = p && passage(p, L);
     body.className = 'stage' + (p ? ' split' : '');
@@ -124,7 +124,7 @@ export function items(r, L = S[r.lang], teacher) {
     const n = r.items.indexOf(i) + 1, state = i.ok === null ? 'mark' : i.ok ? 'ok' : 'no', P = i.p && !seen[i.p] && r.passages[i.p]; if (i.p) seen[i.p] = 1;
     if (P) add(box, h('details', { class: 'pass' }, h('summary', {}, `${L.passage}: ${P.title}`), R(P.text)));
     add(box, h('details', { class: 'item ' + state, open: !!teacher || !i.ok },                    // correct answers start folded, so the ones to learn from stand out
-      h('summary', {}, h('b', {}, String(n)), h('small', {}, cap(i.skill), teacher && i.s ? ` · ${i.s} s` : ''), h('span', { class: 'tag' }, i.ok === null ? (i.mark ? `Band ${i.mark.band}` : L.toMark) : i.blank ? L.noAns : i.ok ? L.correct : L.wrong)),
+      h('summary', {}, h('b', {}, String(n)), badge(i), h('small', {}, cap(i.skill), teacher && i.s ? ` · ${i.s} s` : ''), h('span', { class: 'tag' }, i.ok === null ? (i.mark ? `Band ${i.mark.band}` : L.toMark) : i.blank ? L.noAns : i.ok ? L.correct : L.wrong)),
       R(i.q), figure(i),
       i.t === 'mcq' && h('ul', { class: 'key' }, i.o.map((o, k) => h('li', { class: (k === i.key ? 'right ' : '') + (String(k) === String(i.a) && k !== i.key ? 'mine' : '') }, h('span', { class: 'rich', html: rich(o, true) }), (k === i.key || String(k) === String(i.a)) && h('small', {}, [k === i.key && L.right, String(k) === String(i.a) && L.yours].filter(Boolean).join(' · '))))),
       i.t === 'short' && h('dl', {}, h('dt', {}, L.yours), h('dd', {}, i.blank ? L.noAns : i.a), h('dt', {}, L.right), h('dd', {}, i.key)),
