@@ -3,8 +3,9 @@ import { shareBox } from './share.js';
 import { questionsTab, editQuestion, openList, questionBody, numText, updateSteps } from './questions.js';
 import { report, items, passage } from './student.js';
 import { skillsOf } from './skills.js';
+import { levelsTab } from './levels.js';
 
-let key = '', bank = null, own = false, canPic = false, data = null, tab = 'new', view = {};
+let key = '', bank = null, own = false, canPic = false, canLevel = false, data = null, tab = 'new', view = {};
 const call = (a, o) => api(a, { key, ...o }, a === 'load' || a === 'bank' ? 3 : 1);
 const lessonOf = {}, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const student = id => data.students.find(s => s.id === id), avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
@@ -14,7 +15,7 @@ export async function openTeacher() {
   key = demo ? window.DEMO_KEY : key || store.get('key', '');
   if (!key) return login();
   if (!bank) show(h('p', { class: 'loading' }, 'Opening your page…'));
-  try { if (!bank) { const r = await call('bank'); own = !!r.own; canPic = !!r.pictures; if (canPic) picSource(async ids => (await call('pictures', { ids })).pictures); setBank(r.bank); } await refresh(); if (data.alerts?.on && !data.alerts.site && !demo) call('setAlerts', { ...data.alerts, site: linkTo({ teacher: '1' }) }).catch(() => 0); }
+  try { if (!bank) { const r = await call('bank'); own = !!r.own; canPic = !!r.pictures; canLevel = !!r.levels; if (canPic) picSource(async ids => (await call('pictures', { ids })).pictures); setBank(r.bank); } await refresh(); if (data.alerts?.on && !data.alerts.site && !demo) call('setAlerts', { ...data.alerts, site: linkTo({ teacher: '1' }) }).catch(() => 0); }
   catch (e) { if (e.code === 'auth') { store.set('key'); key = ''; return login('That passcode is not right.'); } return login(e.message); }
   draw();
 }
@@ -25,7 +26,7 @@ function setBank(b, was, now) {
   if (was && B.picked.delete(was) && lessonOf[bank.q[now].l] && B.lessons.has(bank.q[now].l)) B.picked.add(now);
   const live = new Set(Object.values(lessonOf).flatMap(l => l.q)); B.picked.forEach(i => { if (!live.has(i)) B.picked.delete(i); }); B.lessons.forEach(l => { if (!lessonOf[l]?.q.length) B.lessons.delete(l); });
 }
-const qctx = { bank: () => bank, own: () => own, pictures: () => canPic, setBank, call: (a, o) => call(a, o), draw: () => draw(), toast: m => toast(m) };
+const qctx = { bank: () => bank, own: () => own, pictures: () => canPic, levels: () => canLevel, setBank, call: (a, o) => call(a, o), draw: () => draw(), toast: m => toast(m) };
 const share = t => shareBox(t, data.short, async url => { data.short = (await call('setShortLink', { url })).short; share(t); });
 const refresh = async () => { data = await call('load'); };
 function login(msg) {
@@ -34,10 +35,10 @@ function login(msg) {
 }
 function draw() {
   const toMark = data.attempts.filter(a => a.status === 'active' && a.toMark && !isOff(a.group)).length;
-  const T = [['new', 'New test'], ['tests', 'Tests'], ['questions', 'Questions'], ['students', 'Students' + (toMark ? ` (${toMark} to mark)` : '')]];
+  const T = [['new', 'New test'], ['tests', 'Tests'], ['questions', 'Questions'], ['levels', 'Difficulty'], ['students', 'Students' + (toMark ? ` (${toMark} to mark)` : '')]];
   const main = h('main', { class: 'wide teach' });
   show(h('header', { class: 'top' }, h('div', { class: 'in' }, wordmark(), h('nav', { 'aria-label': 'Tutor page' }, T.map(([k, n]) => h('button', { type: 'button', 'aria-current': tab === k ? 'page' : null, onclick: () => { if (tab === k) openList(); tab = k; view = {}; draw(); } }, n))), h('div', { class: 'row' }, data.sheetUrl && h('a', { href: data.sheetUrl, target: '_blank', rel: 'noopener' }, 'Google Sheet'), !demo && h('button', { class: 'link', onclick: () => { store.set('key'); key = ''; bank = null; login(); } }, 'Sign out')))), main);
-  ({ new: builder, tests: testsTab, questions: m => questionsTab(m, qctx), students: studentsTab })[tab](main);
+  ({ new: builder, tests: testsTab, questions: m => questionsTab(m, qctx), levels: m => levelsTab(m, qctx), students: studentsTab })[tab](main);
 }
 const act = async (fn, msg) => { const y = scrollY; await fn(); await refresh(); draw(); scrollTo(0, y); if (msg) toast(msg); };
 const toast = m => { document.querySelector('.toast')?.remove(); const t = h('div', { class: 'toast', role: 'status' }, m); document.body.append(t); setTimeout(() => t.remove(), 3500); };
@@ -186,7 +187,7 @@ const reports = () => import('./reports.js').catch(() => { throw new Error('Coul
 const keepNote = () => h('p', { class: 'hint' }, 'The file is made on this device and goes straight to your downloads. No copy is kept online.');
 function slidesBox(r) {
   const some = r.items.some(i => i.ok === false), all = r.items.some(i => i.ok) ? h('input', { type: 'checkbox', id: 'dall', checked: !some }) : null;
-  dialog(`Slides for ${r.name}`, h('div', {}, h('p', {}, `A PowerPoint file about “${r.title}”: the score, results by skill, strengths, what to work on, ${some ? 'and the questions to go over' : 'and next steps'}. You can edit it in PowerPoint, Google Slides or Canva.`), all && some && h('label', { class: 'check' }, all, 'Also include the questions answered correctly'), keepNote()), [{ text: 'Cancel' }, { text: 'Download slides', cls: 'main', run: async () => { await (await reports()).deck(r, { all: !!all?.checked && some }); toast('Saved in your downloads.'); } }]);
+  dialog(`Slides for ${r.name}`, h('div', {}, h('p', {}, `A PowerPoint file about “${r.title}”: the score, the time taken, results by skill and difficulty, strengths, what to work on, ${some ? 'and the questions to go over' : 'and next steps'}. You can edit it in PowerPoint, Google Slides or Canva.`), all && some && h('label', { class: 'check' }, all, 'Also include the questions answered correctly'), keepNote()), [{ text: 'Cancel' }, { text: 'Download slides', cls: 'main', run: async () => { await (await reports()).deck(r, { all: !!all?.checked && some, bank }); toast('Saved in your downloads.'); } }]);
 }
 function progressBox(s, live) {
   const list = [...live].reverse(), picks = new Map(list.map(a => [a.id, h('input', { type: 'checkbox', checked: true })])), box = h('div', {}), done = new Map();

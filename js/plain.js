@@ -76,3 +76,6 @@ export function runs(src) {
   }
   return { runs: out, pics, text: textOf(out).replace(/ {2,}/g, ' ') };
 }
+
+// Lengths of time in words: 45 s, 1 min 14 s, 2 h 5 min.
+export const dur = (sec, id) => { const [H, M, S] = id ? ['jam', 'menit', 'detik'] : ['h', 'min', 's'], n = Math.round(sec), m = Math.floor(n / 60); return n < 60 ? `${n} ${S}` : n < 3600 ? `${m} ${M}${n % 60 ? ` ${n % 60} ${S}` : ''}` : `${Math.floor(m / 60)} ${H}${m % 60 ? ` ${m % 60} ${M}` : ''}`; };

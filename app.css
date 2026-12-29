@@ -70,3 +70,5 @@ a.btn.ghost{color:var(--act)}
 .demo{position:fixed;right:14px;bottom:14px;z-index:6;box-shadow:0 6px 20px rgb(0 0 0/.3)}
 .rich,.rich .katex{position:relative}
 .classes ul{list-style:none;margin:0;padding:0}.classes li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px;padding:10px 0;border-bottom:1px solid var(--line)}.classes li>div:first-child{min-width:0;overflow-wrap:anywhere}.classes small{display:block;color:var(--muted)}.classes h3{margin:22px 0 0}dialog:has(.classes){max-height:calc(100dvh - 40px);overflow:auto}
+.lv{border-bottom:1px solid var(--line);padding:8px 0 14px}article.lv .prev{border:0}article.lv .bar-cell{justify-content:flex-start}article.lv small{display:block;color:var(--muted)}article.lv select{width:auto}tr.lv{border:0}.lv .what{min-width:220px}
+article.lv .prev>summary>.rich{white-space:normal;overflow:visible}tr.lv td:first-child,tr.lv td:nth-child(3),tr.lv td:nth-child(4){white-space:nowrap}.hint+.filters{margin-top:18px}.filters select[aria-label=Show]{flex-basis:300px}

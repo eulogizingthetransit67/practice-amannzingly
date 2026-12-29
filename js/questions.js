@@ -18,7 +18,7 @@ const fresh = sid => ({ id: null, subject: sid, lesson: '', newLesson: '', topic
 
 export function editQuestion(c, id) {
   ctx = c; const q = ctx.bank().q[id], sid = q.l.split('.')[0], p = q.p ? ctx.bank().passages[q.p] : null;
-  F = { ...fresh(sid), id, lesson: q.l, skill: q.s, type: q.t === 'short' ? (q.n !== undefined ? 'number' : 'words') : q.t, text: q.q, explanation: q.x || '', level: q.d || 2, keepOrder: !!q.fixed, passage: { id: q.p || '', title: p?.title || '', text: p?.text || '' }, figure: !!(q.tb || q.ch), tb: q.tb, ch: q.ch, more: !!q.p };
+  F = { ...fresh(sid), id, lesson: q.l, skill: q.s, type: q.t === 'short' ? (q.n !== undefined ? 'number' : 'words') : q.t, text: q.q, explanation: q.x || '', level: q.d || 1, keepOrder: !!q.fixed, passage: { id: q.p || '', title: p?.title || '', text: p?.text || '' }, figure: !!(q.tb || q.ch), tb: q.tb, ch: q.ch, more: !!q.p };
   if (q.t === 'mcq') Object.assign(F, { options: q.o.map((text, k) => ({ text, why: q.w?.[k] || '' })), right: q.a, notes: Object.keys(q.w || {}).length > 0 });
   if (q.n !== undefined) Object.assign(F, { number: String(q.n), unit: q.unit || '', tolerance: q.tol ? String(q.tol) : '' });
   if (Array.isArray(q.a)) F.accept = q.a.join('\n');
