@@ -1,5 +1,5 @@
 // The Difficulty tab: how hard each question turned out to be, which tags to change, and a log of the changes.
-import { h, add, fill, rich, meter } from './lib.js';
+import { h, add, fill, rich, meter, noTags } from './lib.js';
 import { questionBody, updateSteps } from './questions.js';
 import { dur } from './plain.js';
 
@@ -43,5 +43,5 @@ function drawLevels(box, ctx) {
   fill(box, h('p', { class: 'hint' }, `Only each student’s first answer to a question counts. Easier means 70% or more get it right, Medium 40–69%, and Harder under 40%. You see a suggestion when at least ${MIN} students have answered and the difference is clear.`),
     rows.length ? [h('div', { class: 'row filters' }, subject, show), list.length ? list.slice(0, shown).map(row) : h('p', { class: 'empty' }, none), list.length > shown && h('button', { type: 'button', class: 'ghost', onclick: () => { shown += 40; drawLevels(box, ctx); } }, `Show more (${list.length - shown})`)] : h('p', { class: 'empty' }, 'No answers yet. Questions appear here after students send their first tests.'),
     log.length > 0 && [h('h2', {}, 'Your decisions'), h('p', { class: 'hint' }, 'New tags count for every test and report from now on. Scores do not change.'), h('div', { class: 'scroll' }, h('table', { class: 'data' }, h('thead', {}, h('tr', {}, ['Date', 'Question', 'Tag', 'Right at that time', ''].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, log.slice(0, 200).map(r => { const from = LEVELS.indexOf(r.from), q = bank.q[r.id];
-      return h('tr', { class: 'lv' }, h('td', {}, r.when.slice(0, 10)), h('td', { class: 'what' }, r.question.length > 110 ? r.question.slice(0, 108) + '…' : r.question), h('td', {}, r.decision === 'kept' ? `Kept ${r.to}` : `${r.from} → ${r.to}`), h('td', {}, r.answers ? `${r.right} of ${r.answers}` : '–'), h('td', {}, last[r.id] === r && r.decision !== 'kept' && q && LEVELS[q.d || 1] === r.to && from > 0 && h('button', { type: 'button', class: 'ghost small', onclick: press(() => set(r.id, from)) }, 'Undo'))); }))))]);
+      return h('tr', { class: 'lv' }, h('td', {}, r.when.slice(0, 10)), h('td', { class: 'what' }, (t => t.length > 110 ? t.slice(0, 108) + '…' : t)(noTags(r.question))), h('td', {}, r.decision === 'kept' ? `Kept ${r.to}` : `${r.from} → ${r.to}`), h('td', {}, r.answers ? `${r.right} of ${r.answers}` : '–'), h('td', {}, last[r.id] === r && r.decision !== 'kept' && q && LEVELS[q.d || 1] === r.to && from > 0 && h('button', { type: 'button', class: 'ghost small', onclick: press(() => set(r.id, from)) }, 'Undo'))); }))))]);
 }

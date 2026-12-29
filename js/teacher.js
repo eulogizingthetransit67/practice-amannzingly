@@ -1,4 +1,4 @@
-import { h, addPics, picSource, add, fill, show, R, rich, api, store, go, linkTo, dialog, wordmark, copy, demo, table, chart, meter } from './lib.js';
+import { h, addPics, picSource, add, fill, show, R, rich, api, store, go, linkTo, dialog, wordmark, copy, demo, table, chart, meter, tagsOf } from './lib.js';
 import { shareBox } from './share.js';
 import { questionsTab, editQuestion, openList, questionBody, numText, updateSteps } from './questions.js';
 import { report, items, passage } from './student.js';
@@ -61,7 +61,7 @@ function classesBox() {
 const classesLink = () => (!data.hidden || groupsKnown().length + data.hidden.length > 0) && h('button', { type: 'button', class: 'link', onclick: classesBox }, 'Remove a class');
 
 /* ---------- New test ---------- */
-let B = null; const blank = () => ({ sid: 'chem', lessons: new Set(), off: new Set(), picked: new Set(), title: '', auto: true, groups: new Set(), minutes: '', closes: '', shuffle: true, review: true });
+let B = null; const blank = () => ({ sid: 'chem', lessons: new Set(), off: new Set(), picked: new Set(), title: '', auto: true, groups: new Set(), minutes: '', closes: '', shuffle: true, review: true, tag: '' });
 function groupPicker(set, onchange) {
   const box = h('div', { class: 'chips' }), inp = h('input', { id: 'newgroup', placeholder: 'Type a new one, e.g. XI IPA 1', maxlength: 60 });
   const addNew = () => { const v = inp.value.trim().replace(/\s+/g, ' '); if (v) { const k = [...groupsKnown(), ...set].find(g => g.toLowerCase() === v.toLowerCase()) || v; set.add(k); inp.value = ''; draw2(); inp.focus(); } };
@@ -70,11 +70,13 @@ function groupPicker(set, onchange) {
   return { el: h('div', {}, box, h('div', { class: 'row' }, inp, h('button', { type: 'button', class: 'ghost', onclick: addNew }, 'Add'))), flush: addNew };
 }
 // A ticked lesson gives all its questions, except the skills the tutor unticked: B.off holds "lesson|skill".
-const lessonQs = l => lessonOf[l].q.filter(i => !B.off.has(l + '|' + bank.q[i].s));
-const isPart = l => lessonQs(l).length < lessonOf[l].q.length;
+// B.tag is '' for every question, '+67' for only the ones with that tag, or '-67' for the ones without it.
+const tagged = l => ({ ...l, q: B.tag ? l.q.filter(i => tagsOf(bank.q[i].q).includes(B.tag.slice(1)) === (B.tag[0] === '+')) : l.q });
+const lessonQs = l => tagged(lessonOf[l]).q.filter(i => !B.off.has(l + '|' + bank.q[i].s));
+const isPart = l => lessonQs(l).length < tagged(lessonOf[l]).q.length;
 const setLesson = (l, on) => { [...B.off].forEach(x => { if (x.startsWith(l + '|')) B.off.delete(x); }); on ? B.lessons.add(l) : B.lessons.delete(l); };
 function setSkill(l, k, on) {
-  const all = skillsOf(lessonOf[l], bank).map(x => x[0]);
+  const all = skillsOf(tagged(lessonOf[l]), bank).map(x => x[0]);
   if (!B.lessons.has(l)) { setLesson(l, true); all.forEach(x => B.off.add(l + '|' + x)); }
   on ? B.off.delete(l + '|' + k) : B.off.add(l + '|' + k);
   if (all.every(x => B.off.has(l + '|' + x))) setLesson(l, false);
@@ -91,9 +93,12 @@ function builder(main) {
   B ||= blank();
   const left = h('section', { class: 'pool' }), right = h('section', { class: 'plan' }), list = h('section', { class: 'preview' });
   const defTitle = () => { const L = [...B.lessons].map(l => lessonOf[l]), one = L.length === 1 && isPart(L[0].id) ? skillsOf(L[0], bank).filter(([k]) => !B.off.has(L[0].id + '|' + k)) : []; return one.length === 1 ? (L[0].sid === 'satrw' ? '' : L[0].name + ': ') + one[0][1] : L.length === 1 ? L[0].name : [...new Set(L.map(l => l.topic))].slice(0, 2).join(', '); };
-  const drawPool = () => { const s = bank.subjects.find(x => x.id === B.sid);
+  const setTag = v => { B.tag = v; B.lessons.forEach(l => { if (!lessonQs(l).length) setLesson(l, false); }); changed(); };
+  const drawPool = () => { const s = bank.subjects.find(x => x.id === B.sid), tags = [...new Set(Object.values(lessonOf).flatMap(l => l.q).flatMap(i => tagsOf(bank.q[i].q)))].sort();
+    if (B.tag && !tags.includes(B.tag.slice(1))) B.tag = '';
     fill(left, h('h2', {}, 'Choose the lessons'), h('div', { class: 'subjects' }, bank.subjects.map(x => { const n = x.topics.flatMap(t => t.lessons).filter(l => B.lessons.has(l.id)).length; return h('button', { type: 'button', 'aria-pressed': String(x.id === B.sid), onclick: () => { B.sid = x.id; drawPool(); } }, x.name, n > 0 && h('b', {}, String(n))); })), h('p', { class: 'hint' }, s.note),
-      s.topics.map(t => ({ ...t, lessons: t.lessons.filter(l => l.q.length) })).filter(t => t.lessons.length).map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i) && !isPart(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => setLesson(i, !all)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => { const on = B.lessons.has(l.id), box = h('input', { type: 'checkbox', checked: on, onchange: e => { setLesson(l.id, e.target.checked); changed(); } }), sk = skillsOf(l, bank); box.indeterminate = on && isPart(l.id);
+      tags.length > 0 && [h('label', { for: 'qtag' }, 'Tagged questions'), h('select', { id: 'qtag', onchange: e => setTag(e.target.value) }, [['', 'Show all questions'], ...tags.flatMap(t => [['-' + t, `Leave out ${t}`], ['+' + t, `Only ${t}`]])].map(([v, n]) => h('option', { value: v, selected: v === B.tag }, n)))],
+      s.topics.map(t => ({ ...t, lessons: t.lessons.map(tagged).filter(l => l.q.length) })).filter(t => t.lessons.length).map(t => { const ids = t.lessons.map(l => l.id), all = ids.every(i => B.lessons.has(i) && !isPart(i)); return h('div', { class: 'topic' }, h('div', { class: 'row between' }, h('h3', {}, t.name, t.level && h('small', {}, t.level)), ids.length > 1 && h('button', { type: 'button', class: 'link', onclick: () => { ids.forEach(i => setLesson(i, !all)); changed(); } }, all ? 'Clear' : 'All')), t.lessons.map(l => { const on = B.lessons.has(l.id), box = h('input', { type: 'checkbox', checked: on, onchange: e => { setLesson(l.id, e.target.checked); changed(); } }), sk = skillsOf(l, bank); box.indeterminate = on && isPart(l.id);
         return [h('label', { class: 'check lesson' }, box, h('span', {}, l.name), h('small', {}, plural(l.q.length, 'question'))), sk.length > 0 && h('div', { class: 'skills', role: 'group', 'aria-label': 'Skills in ' + l.name }, sk.map(([k, name, n]) => h('label', { class: 'check lesson' }, h('input', { type: 'checkbox', checked: on && !B.off.has(l.id + '|' + k), onchange: e => { setSkill(l.id, k, e.target.checked); changed(); } }), h('span', {}, name), h('small', {}, String(n)))))]; })); })); };
   const changed = () => { const n = [...B.lessons].reduce((x, l) => x + lessonQs(l).length, 0); autopick(Math.min(10, n)); if (B.auto) B.title = defTitle(); drawPool(); drawPlan(); drawList(); };
   const pool = () => Object.keys(lessonOf).filter(l => B.lessons.has(l)).flatMap(lessonQs);
@@ -108,7 +113,7 @@ function builder(main) {
       err, h('button', { type: 'button', class: 'main', onclick: async e => { gp.flush(); if (!B.picked.size) return err.textContent = 'Tick at least one lesson.'; if (!B.title.trim()) return err.textContent = 'Give the test a title.'; if (!B.groups.size) return err.textContent = 'Add at least one group or class.'; const b = e.currentTarget; b.disabled = true; err.textContent = '';
         try { const order = Object.keys(bank.q); const { code } = await call('createTest', { title: B.title, questions: [...B.picked].sort((x, y) => order.indexOf(x) - order.indexOf(y)), groups: [...B.groups], options: { minutes: B.minutes, closes: B.closes ? new Date(B.closes).toISOString() : '', shuffle: B.shuffle, review: B.review } }); B = null; await refresh(); tab = 'tests'; draw(); share(data.tests.find(t => t.code === code)); } catch (x) { err.textContent = x.message; b.disabled = false; } } }, 'Create the link')); };
   const drawList = () => { const ids = pool(); count.textContent = String(B.picked.size); if (!ids.length) return fill(list, h('p', { class: 'empty' }, 'Tick a lesson and its questions appear here, with answers, so you can check them and choose the ones you want.'));
-    fill(list, h('h2', {}, 'Questions in the pool'), h('p', { class: 'hint' }, 'Ticked questions go into the test. You see the answers here; students do not.'), [...B.lessons].map(l => { const sk = skillsOf(lessonOf[l], bank), qs = lessonQs(l); return h('div', {}, h('h3', {}, lessonOf[l].name), sk.length ? sk.map(([k, name]) => { const list = qs.filter(i => bank.q[i].s === k); return list.length > 0 && [h('h4', {}, name), list.map(i => preview(i))]; }) : qs.map(i => preview(i))); })); };
+    fill(list, h('h2', {}, 'Questions in the pool'), h('p', { class: 'hint' }, 'Ticked questions go into the test. You see the answers here; students do not.'), [...B.lessons].map(l => { const sk = skillsOf(tagged(lessonOf[l]), bank), qs = lessonQs(l); return h('div', {}, h('h3', {}, lessonOf[l].name), sk.length ? sk.map(([k, name]) => { const list = qs.filter(i => bank.q[i].s === k); return list.length > 0 && [h('h4', {}, name), list.map(i => preview(i))]; }) : qs.map(i => preview(i))); })); };
   const preview = i => { const q = bank.q[i]; return h('details', { class: 'prev' }, h('summary', {}, h('input', { type: 'checkbox', 'aria-label': 'Use this question', checked: B.picked.has(i), onclick: e => e.stopPropagation(), onchange: e => { e.target.checked ? B.picked.add(i) : B.picked.delete(i); drawPlan(); } }), h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), h('small', {}, ['', 'Easier', 'Medium', 'Harder'][q.d || 1])), h('div', {}, questionBody(q, bank.passages), own && h('button', { type: 'button', class: 'link', onclick: () => { editQuestion(qctx, i); tab = 'questions'; draw(); } }, 'Edit'))); };
   add(main, h('div', { class: 'build' }, left, right), list); drawPool(); drawPlan(); drawList();
 }
