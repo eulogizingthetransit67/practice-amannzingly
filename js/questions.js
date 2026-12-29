@@ -1,5 +1,6 @@
 // The tutor's own questions: the list, the form to add or change one, and the live preview.
-import { h, add, fill, R, rich, table, chart, dialog, addPics, badge } from './lib.js';
+import { h, add, fill, R, rich, table, chart, dialog, addPics } from './lib.js';
+import { importPage } from './import.js';
 
 export const numText = n => String(Math.abs(n) >= 1 ? Math.round(n * 1000) / 1000 : Number(n.toPrecision(4)));
 // One question with its answer and explanation, as the tutor sees it.
@@ -8,28 +9,29 @@ export function questionBody(q, passages) {
   return [p && h('details', {}, h('summary', {}, 'Passage: ' + p.title), R(p.text)), R(q.q), q.tb && table(q.tb), q.ch && chart(q.ch),
     q.t === 'mcq' && h('ul', { class: 'key' }, q.o.map((o, k) => h('li', { class: k === q.a ? 'right' : '' }, h('span', { class: 'rich', html: rich(o, true) }), k === q.a && h('small', {}, 'Correct answer'), q.w?.[k] && h('small', { class: 'note' }, h('span', { class: 'rich', html: rich(q.w[k], true) }))))),
     q.t === 'short' && h('p', {}, 'Answer: ', h('strong', {}, q.n !== undefined ? numText(q.n) + (q.unit ? ' ' + q.unit : '') : q.a.join(' / ')), q.tol >= 1e-4 && ` (anything within ${numText(q.tol)} is accepted)`),
-    q.t === 'essay' && h('p', { class: 'hint' }, `Task ${q.task}, at least ${q.min} words. You mark this one yourself.`), q.note && h('details', {}, h('summary', {}, 'Marking notes (only you see these)'), R(q.note)), q.x && R(q.x, 'exp')];
+    q.t === 'essay' && h('p', { class: 'hint' }, `Task ${q.task}, at least ${q.min} words. You mark this one yourself.`), q.x && R(q.x, 'exp')];
 }
 
-let F = null, ctx = null, showForm = false;
+let F = null, ctx = null, showForm = false, showImport = false;
 const lessonsOf = s => s.topics.flatMap(t => t.lessons), subj = id => ctx.bank().subjects.find(s => s.id === id);
 const emptyOptions = sid => Array.from({ length: ['chem', 'utbk'].includes(sid) ? 5 : 4 }, () => ({ text: '', why: '' }));
-const fresh = sid => ({ id: null, subject: sid, lesson: '', newLesson: '', topic: '', skill: '', newSkill: '', tip: '', type: 'mcq', text: '', options: emptyOptions(sid), right: -1, keepOrder: false, notes: false, number: '', unit: '', tolerance: '', accept: '', task: 2, min: '', explanation: '', level: 2, tag: '', passage: { id: '', title: '', text: '' }, keepFigure: true, more: sid === 'ier' });
+const fresh = sid => ({ id: null, subject: sid, lesson: '', newLesson: '', topic: '', skill: '', newSkill: '', tip: '', type: 'mcq', text: '', options: emptyOptions(sid), right: -1, keepOrder: false, notes: false, number: '', unit: '', tolerance: '', accept: '', task: 2, min: '', explanation: '', level: 2, passage: { id: '', title: '', text: '' }, keepFigure: true, more: sid === 'ier' });
 
 export function editQuestion(c, id) {
   ctx = c; const q = ctx.bank().q[id], sid = q.l.split('.')[0], p = q.p ? ctx.bank().passages[q.p] : null;
-  F = { ...fresh(sid), id, lesson: q.l, skill: q.s, type: q.t === 'short' ? (q.n !== undefined ? 'number' : 'words') : q.t, text: q.q, explanation: q.x || '', level: q.d || 1, tag: q.g || '', keepOrder: !!q.fixed, passage: { id: q.p || '', title: p?.title || '', text: p?.text || '' }, figure: !!(q.tb || q.ch), tb: q.tb, ch: q.ch, more: !!q.p };
+  F = { ...fresh(sid), id, lesson: q.l, skill: q.s, type: q.t === 'short' ? (q.n !== undefined ? 'number' : 'words') : q.t, text: q.q, explanation: q.x || '', level: q.d || 1, keepOrder: !!q.fixed, passage: { id: q.p || '', title: p?.title || '', text: p?.text || '' }, figure: !!(q.tb || q.ch), tb: q.tb, ch: q.ch, more: !!q.p };
   if (q.t === 'mcq') Object.assign(F, { options: q.o.map((text, k) => ({ text, why: q.w?.[k] || '' })), right: q.a, notes: Object.keys(q.w || {}).length > 0 });
   if (q.n !== undefined) Object.assign(F, { number: String(q.n), unit: q.unit || '', tolerance: q.tol ? String(q.tol) : '' });
   if (Array.isArray(q.a)) F.accept = q.a.join('\n');
   if (q.t === 'essay') Object.assign(F, { task: q.task, min: q.min });
-  showForm = true;
+  showForm = true; showImport = false;
 }
-export const openList = () => { showForm = false; };
+export const openList = () => { showForm = showImport = false; };
 
 export function questionsTab(main, c) {
   ctx = c;
   if (!ctx.own()) return add(main, h('h1', {}, 'My questions'), updateSteps('One step left: update the code in your Google Sheet.'));
+  if (showImport) return importPage(main, ctx, () => { showImport = false; ctx.draw(); });
   if (!ctx.pictures() && !showForm) add(main, updateSteps('To use pictures and your short link, update the code in your Google Sheet.'));
   showForm ? form(main) : list(main);
 }
@@ -39,9 +41,9 @@ export const updateSteps = (lead, extra) => h('div', { class: 'suggest steps' },
 /* ---------- List ---------- */
 function list(main) {
   const bank = ctx.bank(), all = Object.entries(bank.q), mine = all.filter(([, q]) => q.own === 'active'), gone = all.filter(([, q]) => q.own === 'removed');
-  const row = ([id, q]) => h('details', { class: 'prev' }, h('summary', {}, badge(q), h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), q.from && h('small', {}, 'Your version')), h('div', {}, questionBody(q, bank.passages),
+  const row = ([id, q]) => h('details', { class: 'prev' }, h('summary', {}, h('span', { class: 'rich', html: rich(q.q.replace(/\n+/g, ' '), true) }), q.from && h('small', {}, 'Your version')), h('div', {}, questionBody(q, bank.passages),
     h('div', { class: 'row' }, q.own === 'active' ? [h('button', { class: 'ghost small', onclick: () => { editQuestion(ctx, id); ctx.draw(); } }, 'Edit'), h('button', { class: 'ghost small danger', onclick: () => remove(id, q) }, 'Remove')] : h('button', { class: 'ghost small', onclick: () => status(id, 'active', 'Back in the pool.') }, 'Put back in the pool'))));
-  add(main, h('div', { class: 'row between' }, h('h1', {}, 'My questions'), h('button', { class: 'main', onclick: () => { F ||= fresh('chem'); if (F.id) F = fresh(F.subject); showForm = true; ctx.draw(); } }, 'Add a question')),
+  add(main, h('div', { class: 'row between' }, h('h1', {}, 'My questions'), h('div', { class: 'row' }, h('button', { class: 'ghost', onclick: () => { showImport = true; ctx.draw(); } }, 'Import questions'), h('button', { class: 'main', onclick: () => { F ||= fresh('chem'); if (F.id) F = fresh(F.subject); showForm = true; ctx.draw(); } }, 'Add a question'))),
     h('p', { class: 'hint' }, 'Questions you add join the pool under New test straight away. To correct a built-in question, tick its lesson under New test, open the question and press Edit.'));
   if (!mine.length) add(main, h('p', { class: 'empty' }, 'You have not added any questions yet.'));
   bank.subjects.forEach(s => lessonsOf(s).forEach(l => { const its = mine.filter(([, q]) => q.l === l.id); if (its.length) add(main, h('section', { class: 'preview' }, h('h3', {}, l.name, ' ', h('small', {}, s.name)), its.map(row))); }));
@@ -151,7 +153,7 @@ function form(main) {
       const { tb, ch, figure, more, notes, id, ...q } = F; q.newSkill = skillNew ? F.newSkill : ''; if (!notes) q.options = q.options.map(o => ({ text: o.text }));
       const r = await ctx.call('saveQuestion', { id: id || undefined, question: q }), s = r.bank.q[r.id]; ctx.setBank(r.bank, id, r.id);
       const where = lessonsOf(subj(q.subject)).find(l => l.id === s.l).name;
-      F = again ? { ...fresh(q.subject), lesson: s.l, skill: s.s, type: q.type, level: q.level, tag: q.tag, notes, more, passage: { id: s.p || '', title: '', text: '' } } : null;
+      F = again ? { ...fresh(q.subject), lesson: s.l, skill: s.s, type: q.type, level: q.level, notes, more, passage: { id: s.p || '', title: '', text: '' } } : null;
       showForm = again; ctx.draw(); scrollTo(0, 0); ctx.toast(id ? 'Saved.' : `Added to ${where}.`); if (again) document.getElementById('q-text').focus();
     } catch (x) { say(x.code === 'network' ? 'No connection. Your question is still here. Check your internet and try again.' : x.message); b.textContent = label; all.forEach(y => { y.disabled = false; }); }
   };
@@ -165,14 +167,13 @@ function form(main) {
       skillNew && h('div', { class: 'grid2' }, h('div', {}, h('label', { for: 'q-news' }, 'Name of the skill'), line('q-news', 'newSkill', { maxlength: 120, placeholder: S.lang === 'id' ? 'menghitung pH larutan' : 'using the past perfect' })), h('div', {}, h('label', { for: 'q-tip' }, 'Study tip for students who miss it'), line('q-tip', 'tip', { maxlength: 500 }))),
       h('p', { class: 'hint' }, 'The personal feedback groups a student\'s answers by skill.')),
     h('fieldset', { class: 'kinds' }, h('legend', { class: 'label' }, 'Type of answer'), h('div', { class: 'chips' }, kinds.map(([k, n]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(F.type === k), onclick: () => { F.type = k; redraw(); } }, n)))),
-    toolbar(), h('label', { for: 'q-text' }, 'Question'), box('q-text', 'text', { rows: 5 }), h('p', { class: 'hint' }, 'Click in a box, then use the buttons above for formulas. For a chemical equation, press H₂O and type it plainly, such as N2 + 3H2 <=> 2NH3. To add a picture, press Picture or paste a screenshot (Ctrl+V). In [[pic:…|picture]] you can replace the last word with a short description.'),
+    toolbar(), h('label', { for: 'q-text' }, 'Question'), box('q-text', 'text', { rows: 5 }), h('p', { class: 'hint' }, 'Click in a box, then use the buttons above for formulas. For a chemical equation, press H₂O and type it plainly, such as N2 + 3H2 <=> 2NH3. To add a picture, press Picture or paste a screenshot (Ctrl+V). In [[pic:…|picture]] you can replace the last word with a short description. Start a question with [[tag:67]] to give it the tag 67.'),
     F.figure && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: F.keepFigure, onchange: set('keepFigure') }), 'Keep the table or chart'),
     answers[F.type](),
     F.type !== 'essay' && [h('label', { for: 'q-exp' }, 'Explanation (students see it after sending)'), box('q-exp', 'explanation')],
     h('details', { open: F.more, ontoggle: e => { F.more = e.target.open; } }, h('summary', {}, 'Difficulty and reading passage'), h('label', { for: 'q-lev' }, 'Difficulty'), sel('q-lev', F.level, [[1, 'Easier'], [2, 'Medium'], [3, 'Harder']], e => { F.level = +e.target.value; }),
       h('label', { for: 'q-pas' }, 'Reading passage'), sel('q-pas', F.passage.id, [['', 'No passage'], ...choices.map(([k, p]) => [k, p.title]), ['new', 'New passage…']], e => { const p = ctx.bank().passages[e.target.value]; F.passage = { id: e.target.value, title: p?.title || '', text: p?.text || '' }; redraw(); }),
       own && [h('label', { for: 'q-ptt' }, 'Title of the passage'), h('input', { id: 'q-ptt', maxlength: 120, value: F.passage.title || ctx.bank().passages[F.passage.id]?.title || '', oninput: e => { F.passage.title = e.target.value; paint(); } }), h('label', { for: 'q-ptx' }, 'Text of the passage'), h('textarea', { id: 'q-ptx', rows: 9, value: F.passage.text || ctx.bank().passages[F.passage.id]?.text || '', onfocus: e => { field = e.target; }, oninput: e => { F.passage.text = e.target.value; paint(); } }), h('p', { class: 'hint' }, 'Leave an empty line between paragraphs. You can use the same passage for several questions.')]),
-    ctx.tags() && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!F.tag, onchange: e => { F.tag = e.target.checked ? '67' : ''; } }), 'Give this question the special tag “67”'),
     err, h('div', { class: 'row save' }, h('button', { type: 'button', class: 'main', onclick: e => save(e, false) }, F.id ? 'Save changes' : 'Save question'), !F.id && h('button', { type: 'button', class: 'ghost', onclick: e => save(e, true) }, 'Save and add another')));
   if (own && F.passage.id !== 'new' && !F.passage.text) { const p = ctx.bank().passages[F.passage.id]; F.passage = { id: F.passage.id, title: p.title, text: p.text }; }
   const replacing = F.id && !ctx.bank().q[F.id].own;

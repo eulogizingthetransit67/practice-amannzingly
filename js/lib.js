@@ -18,20 +18,23 @@ export function fill(e, ...kids) { e.replaceChildren(); return add(e, ...kids); 
 export const show = (...kids) => { fill($app, ...kids); scrollTo(0, 0); };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Question text: $math$, \$ for a dollar sign, **bold**, *italic*, ______ for a gap.
+// [[tag:67]] is a small label; New test can keep or leave out the questions that have it.
 // [[pic:id|description]] is a picture. Student pages get their pictures with the questions; the tutor page fetches them when shown.
 const pics = new Map(); let fetchPics = null, queue = new Set(), timer = 0;
 export function addPics(o) { for (const [k, v] of Object.entries(o || {})) if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(v)) { pics.set(k, v); document.querySelectorAll(`img[data-pic="${k}"]`).forEach(i => { i.src = v; }); } }
 export function picSource(fn) { fetchPics = fn; }
 function wantPic(id) { if (!fetchPics || pics.has(id)) return; queue.add(id); clearTimeout(timer); timer = setTimeout(async () => { const ids = [...queue]; queue = new Set(); for (let i = 0; i < ids.length; i += 8) try { addPics(await fetchPics(ids.slice(i, i + 8))); } catch { /* the description stays visible */ } }, 60); }
+const TAG = /\[\[tag:([\p{L}\p{N}][\p{L}\p{N} -]{0,19})\]\]/gu;
+export const tagsOf = s => [...String(s || '').matchAll(TAG)].map(m => m[1]), noTags = s => String(s ?? '').replace(TAG, '').trim();
 export function rich(s, inline) {
   const math = [], pic = [];
-  s = String(s).replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { wantPic(id); pic.push(`<img class="pic" data-pic="${id}" alt="${esc(d || 'picture')}"${pics.has(id) ? ` src="${pics.get(id)}"` : ''}>`); return '\u0003' + (pic.length - 1) + '\u0003'; });
+  s = String(s).replace(TAG, (m, t) => { pic.push(`<span class="qtag">${esc(t)}</span>`); return '\u0003' + (pic.length - 1) + '\u0003'; });
+  s = s.replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { wantPic(id); pic.push(`<img class="pic" data-pic="${id}" alt="${esc(d || 'picture')}"${pics.has(id) ? ` src="${pics.get(id)}"` : ''}>`); return '\u0003' + (pic.length - 1) + '\u0003'; });
   let t = esc(String(s).replace(/\\\$/g, '\u0001').replace(/\$([^$]+)\$/g, (m, x) => { math.push(x); return '\u0002' + (math.length - 1) + '\u0002'; }));
   t = t.replace(/\*\*((?:[^*]|\*[^*]+\*(?!\*))+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/_{4,}/g, '<span class="gap" role="img" aria-label="blank"></span>');
   t = inline ? t : t.split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
   return t.replace(/\u0002(\d+)\u0002/g, (m, i) => { try { return katex.renderToString(math[i], { throwOnError: false, strict: false }); } catch { return esc(math[i]); } }).replace(/\u0001/g, '$').replace(/\u0003(\d+)\u0003/g, (m, i) => pic[i] || '');
 }
-export const badge = q => q.g && h('span', { class: 't67', title: 'Special tag', 'aria-label': 'tag ' + q.g }, q.g);
 export const R = (s, cls, tag = 'div') => h(tag, { class: 'rich ' + (cls || ''), html: rich(s, tag === 'span') });
 
 export function table(tb) {
@@ -45,8 +48,8 @@ export function chart(c) {
   c.x.forEach((l, i) => { g += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" class="ax">${esc(l)}</text>`; });
   if (c.type === 'line') {
     c.s.forEach(([name, v], k) => { g += `<polyline points="${v.map((p, i) => x(i) + ',' + y(p)).join(' ')}" class="ln s${k}"/>` + v.map((p, i) => `<circle cx="${x(i)}" cy="${y(p)}" r="4.5" class="dot s${k}"/>`).join(''); });
-    // The highest value sits above its dot; a value close under another one goes below its own dot, or to the left when a third value is right under it.
-    c.x.forEach((_, i) => { const pts = c.s.map(([, v]) => v[i]).sort((a, b) => b - a); pts.forEach((v, r) => { const above = r === 0 || y(v) - y(pts[r - 1]) > 44 || y(v) > y(0) - 20, tight = !above && i > 0 && r < pts.length - 1 && y(pts[r + 1]) - y(v) < 30; g += tight ? `<text x="${x(i) - 9}" y="${y(v) + 5}" text-anchor="end" class="val">${v}</text>` : `<text x="${x(i) + (i === 0 ? 7 : 0)}" y="${y(v) + (above ? -9 : 20)}" text-anchor="${i === n - 1 ? 'end' : i ? 'middle' : 'start'}" class="val">${v}</text>`; }); });
+    // The highest value sits above its dot; a value close under another one goes below its own dot.
+    c.x.forEach((_, i) => { const pts = c.s.map(([, v]) => v[i]).sort((a, b) => b - a); pts.forEach((v, r) => { const above = r === 0 || y(v) - y(pts[r - 1]) > 44 || y(v) > y(0) - 20; g += `<text x="${x(i) + (i === 0 ? 7 : 0)}" y="${y(v) + (above ? -9 : 20)}" text-anchor="${i === n - 1 ? 'end' : i ? 'middle' : 'start'}" class="val">${v}</text>`; }); });
     let last = -99; c.s.map(([name, v]) => ({ name, y: y(v[n - 1]) })).sort((a, b) => a.y - b.y).forEach(o => { const ty = Math.max(o.y + 4, last + 16); last = ty; g += `<text x="${W - Rr + 10}" y="${ty}" class="name">${esc(o.name)}</text>`; });
   } else {
     const bw = Math.min(54, step * .8 / c.s.length); c.s.forEach(([, v], k) => v.forEach((p, i) => { const X = x(i) - bw * c.s.length / 2 + k * bw + 1, Y = y(p), hh = y(0) - Y; g += `<path d="M${X},${y(0)}v${-Math.max(0, hh - 4)}q0,-4 4,-4h${bw - 10}q4,0 4,4v${Math.max(0, hh - 4)}z" class="bar s${k}"><title>${esc(c.s[k][0] + ', ' + c.x[i] + ': ' + p)}</title></path><text x="${X + bw / 2 - 1}" y="${Y - 6}" text-anchor="middle" class="val">${p}</text>`; }));

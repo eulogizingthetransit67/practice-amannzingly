@@ -62,7 +62,7 @@ function tex(s, inside) {
 }
 export function runs(src) {
   const math = [], pics = [];
-  let s = String(src ?? '').replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { pics.push({ id, alt: d || 'picture' }); return ''; });
+  let s = String(src ?? '').replace(/\[\[tag:[^\]]*\]\]\s*/g, '').replace(/\[\[pic:([a-z0-9]+)(?:\|([^\]]*))?\]\]/g, (m, id, d) => { pics.push({ id, alt: d || 'picture' }); return ''; });
   s = s.replace(/\\\$/g, '\u0001').replace(/\$([^$]+)\$/g, (m, x) => { math.push(x); return `\u0002${math.length - 1}\u0002`; });
   s = s.replace(/\*\*((?:[^*]|\*[^*]+\*(?!\*))+)\*\*/g, '\u0004$1\u0005').replace(/\*([^*\n]+)\*/g, '\u0006$1\u0007').replace(/_{4,}/g, '______').replace(/\u0001/g, '$').trim();
   const out = []; let b = false, i = false;
